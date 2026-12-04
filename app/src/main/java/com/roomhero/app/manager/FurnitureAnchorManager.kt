@@ -149,6 +149,8 @@ object FurnitureAnchorManager {
     fun clear() {
         prefs?.edit()?.clear()?.apply()
     }
+
+    fun clearLayouts() = clear()
 }
 
 /**

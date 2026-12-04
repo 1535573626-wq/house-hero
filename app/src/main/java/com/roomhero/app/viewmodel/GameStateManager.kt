@@ -1,10 +1,12 @@
 package com.roomhero.app.viewmodel
 
+import com.roomhero.app.manager.SettingsManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 
-internal const val GAME_DURATION_SECONDS = 60
+internal val defaultGameDuration: Int
+    get() = SettingsManager.settings.value.gameDurationSeconds
 
 /**
  * 应用模式。
@@ -40,7 +42,7 @@ enum class GamePhase {
 data class GameState(
     val mode: AppMode = AppMode.Clean,
     val phase: GamePhase = GamePhase.Scanning,
-    val timeRemaining: Int = GAME_DURATION_SECONDS,
+    val timeRemaining: Int = defaultGameDuration,
     val score: Int = 0,
     val totalTargets: Int = 0,
     val completedTargets: Int = 0,
@@ -75,7 +77,7 @@ object GameStateManager {
         _gameState.update { current ->
             current.copy(
                 phase = GamePhase.Ready,
-                timeRemaining = GAME_DURATION_SECONDS,
+                timeRemaining = defaultGameDuration,
                 score = 0,
                 totalTargets = totalTargets,
                 completedTargets = 0,

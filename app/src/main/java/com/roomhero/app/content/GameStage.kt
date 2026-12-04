@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.platform.containers.openWindowContainer
 import com.roomhero.app.manager.AchievementManager
+import com.roomhero.app.manager.ChallengeManager
 import com.roomhero.app.manager.DirtManager
 import com.roomhero.app.manager.FeedbackManager
 import com.roomhero.app.manager.FurnitureAnchorManager
@@ -28,7 +29,7 @@ import com.roomhero.app.manager.RewardManager
 import com.roomhero.app.manager.RoomSurfaceManager
 import com.roomhero.app.manager.VacuumManager
 import com.roomhero.app.viewmodel.AppMode
-import com.roomhero.app.viewmodel.GAME_DURATION_SECONDS
+import com.roomhero.app.viewmodel.defaultGameDuration
 import com.roomhero.app.viewmodel.GamePhase
 import com.roomhero.app.viewmodel.GameStateManager
 import kotlinx.coroutines.coroutineScope
@@ -43,11 +44,14 @@ fun GameStage() {
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
 
-    // Stage 启动后自动打开 HUD、成就、帮助三个窗口
+    // Stage 启动后自动打开全部 SpatialUI 窗口
     LaunchedEffect(Unit) {
         context.openWindowContainer("HUD")
         context.openWindowContainer("Achievements")
         context.openWindowContainer("Help")
+        context.openWindowContainer("Settings")
+        context.openWindowContainer("FurnitureLibrary")
+        context.openWindowContainer("DailyChallenges")
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -160,7 +164,7 @@ private fun CleanModeStage() {
                                     hmdPosition = VacuumManager.currentPosition,
                                     floorY = surface.floorY,
                                 )
-                                val elapsed = GAME_DURATION_SECONDS - current.timeRemaining
+                                val elapsed = defaultGameDuration - current.timeRemaining
                                 AchievementManager.onGameFinished(
                                     mode = AppMode.Clean,
                                     score = current.score,
@@ -168,6 +172,8 @@ private fun CleanModeStage() {
                                     elapsedSeconds = elapsed,
                                     completedCount = current.completedTargets,
                                 )
+                                ChallengeManager.onDirtCleaned(current.completedTargets)
+                                ChallengeManager.onGameFinished(AppMode.Clean)
                             }
                         } else {
                             delay(100)
@@ -238,7 +244,7 @@ private fun OrganizeModeStage() {
                                     hmdPosition = VacuumManager.currentPosition,
                                     floorY = surface.position.y,
                                 )
-                                val elapsed = GAME_DURATION_SECONDS - current.timeRemaining
+                                val elapsed = defaultGameDuration - current.timeRemaining
                                 AchievementManager.onGameFinished(
                                     mode = AppMode.Organize,
                                     score = current.score,
@@ -246,6 +252,8 @@ private fun OrganizeModeStage() {
                                     elapsedSeconds = elapsed,
                                     completedCount = current.completedTargets,
                                 )
+                                ChallengeManager.onItemsOrganized(current.completedTargets)
+                                ChallengeManager.onGameFinished(AppMode.Organize)
                             }
                         } else {
                             delay(100)
@@ -308,6 +316,8 @@ private fun FurnitureModeStage() {
                                 FeedbackManager.playFinish(VacuumManager.currentPosition)
                                 FurnitureAnchorManager.saveLayout(FurnitureManager.snapshot())
                                 AchievementManager.onFurnitureLayoutSaved()
+                                ChallengeManager.onLayoutSaved()
+                                ChallengeManager.onGameFinished(AppMode.Furniture)
                                 RewardManager.prepare(
                                     score = current.score,
                                     progress = current.progressPercent,

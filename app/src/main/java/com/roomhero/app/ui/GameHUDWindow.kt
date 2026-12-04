@@ -27,6 +27,7 @@ import com.roomhero.app.manager.FurnitureManager
 import com.roomhero.app.manager.HandTrackingManager
 import com.roomhero.app.manager.PerformanceManager
 import com.roomhero.app.manager.RewardManager
+import com.roomhero.app.manager.SettingsManager
 import com.roomhero.app.viewmodel.AppMode
 import com.roomhero.app.viewmodel.GamePhase
 import com.roomhero.app.viewmodel.GameStateManager
@@ -45,6 +46,7 @@ fun WindowContainerScope.GameHUDWindow() {
     val drawCalls by PerformanceManager.estimatedDrawCalls.collectAsState()
     val triangles by PerformanceManager.estimatedTriangles.collectAsState()
     val newUnlocks by AchievementManager.newUnlocks.collectAsState()
+    val settings by SettingsManager.settings.collectAsState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -58,12 +60,21 @@ fun WindowContainerScope.GameHUDWindow() {
         ) {
             Text(text = "House Hero", fontSize = 48.sp)
 
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = { context.openWindowContainer("Achievements") }) {
-                    Text(text = "成就", fontSize = 20.sp)
+                    Text(text = "成就", fontSize = 18.sp)
+                }
+                Button(onClick = { context.openWindowContainer("DailyChallenges") }) {
+                    Text(text = "挑战", fontSize = 18.sp)
+                }
+                Button(onClick = { context.openWindowContainer("FurnitureLibrary") }) {
+                    Text(text = "家具库", fontSize = 18.sp)
+                }
+                Button(onClick = { context.openWindowContainer("Settings") }) {
+                    Text(text = "设置", fontSize = 18.sp)
                 }
                 Button(onClick = { context.openWindowContainer("Help") }) {
-                    Text(text = "帮助", fontSize = 20.sp)
+                    Text(text = "帮助", fontSize = 18.sp)
                 }
             }
 
@@ -81,14 +92,16 @@ fun WindowContainerScope.GameHUDWindow() {
             HandGestureHint(gameState)
             AchievementToast(newUnlocks, gameState.phase == GamePhase.Finished)
 
-            Text(
-                text = "FPS: $fps | Frame: ${String.format("%.1f", frameTimeMs)}ms | Entities: $entityCount",
-                fontSize = 16.sp,
-            )
-            Text(
-                text = "DrawCalls(估): $drawCalls | Triangles(估): $triangles",
-                fontSize = 16.sp,
-            )
+            if (settings.showPerfHud) {
+                Text(
+                    text = "FPS: $fps | Frame: ${String.format("%.1f", frameTimeMs)}ms | Entities: $entityCount",
+                    fontSize = 16.sp,
+                )
+                Text(
+                    text = "DrawCalls(估): $drawCalls | Triangles(估): $triangles",
+                    fontSize = 16.sp,
+                )
+            }
         }
     }
 }

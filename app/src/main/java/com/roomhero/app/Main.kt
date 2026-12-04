@@ -8,8 +8,11 @@ import com.pico.spatial.ui.foundation.dsl.WindowContainer
 import com.pico.spatial.ui.foundation.dsl.WindowContainerSize
 import com.roomhero.app.content.GameStage
 import com.roomhero.app.ui.AchievementWindow
+import com.roomhero.app.ui.DailyChallengesWindow
+import com.roomhero.app.ui.FurnitureLibraryWindow
 import com.roomhero.app.ui.GameHUDWindow
 import com.roomhero.app.ui.HelpWindow
+import com.roomhero.app.ui.SettingsWindow
 
 fun mainApp(scope: SpatialAppScope) =
     with(scope) {
@@ -44,6 +47,36 @@ fun mainApp(scope: SpatialAppScope) =
         ) {
             PicoTheme {
                 HelpWindow()
+            }
+        }
+
+        // 设置面板窗口
+        WindowContainer(
+            id = "Settings",
+            defaultSize = WindowContainerSize(width = 560.dp, height = 720.dp),
+        ) {
+            PicoTheme {
+                SettingsWindow()
+            }
+        }
+
+        // 家具库 / 物品栏窗口
+        WindowContainer(
+            id = "FurnitureLibrary",
+            defaultSize = WindowContainerSize(width = 640.dp, height = 600.dp),
+        ) {
+            PicoTheme {
+                FurnitureLibraryWindow()
+            }
+        }
+
+        // 每日挑战窗口
+        WindowContainer(
+            id = "DailyChallenges",
+            defaultSize = WindowContainerSize(width = 560.dp, height = 660.dp),
+        ) {
+            PicoTheme {
+                DailyChallengesWindow()
             }
         }
     }

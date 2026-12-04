@@ -1,0 +1,129 @@
+package com.roomhero.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.pico.spatial.ui.design.Button
+import com.pico.spatial.ui.design.PicoTheme
+import com.pico.spatial.ui.design.Switch
+import com.pico.spatial.ui.design.Text
+import com.pico.spatial.ui.platform.containers.WindowContainerScope
+import com.roomhero.app.manager.ParticleDensity
+import com.roomhero.app.manager.SettingsManager
+
+/**
+ * 设置面板窗口。
+ *
+ * 提供音效、粒子密度、游戏时长、性能 HUD 开关，以及重置所有数据。
+ */
+@Composable
+fun WindowContainerScope.SettingsWindow(
+    onClose: () -> Unit = {},
+) {
+    val settings by SettingsManager.settings.collectAsState()
+    val showConfirmReset = remember { mutableStateOf(false) }
+
+    PicoTheme {
+        Column(
+            modifier = Modifier
+                .windowConstraints(minWidth = 560.dp, minHeight = 640.dp)
+                .padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Text(text = "设置", fontSize = 40.sp)
+
+            // 音效开关
+            SettingRow(label = "空间音效") {
+                Switch(
+                    checked = settings.soundEnabled,
+                    onCheckedChange = { SettingsManager.setSoundEnabled(it) },
+                )
+            }
+
+            // 性能 HUD 开关
+            SettingRow(label = "性能 HUD") {
+                Switch(
+                    checked = settings.showPerfHud,
+                    onCheckedChange = { SettingsManager.setShowPerfHud(it) },
+                )
+            }
+
+            // 粒子密度选择
+            Text(text = "粒子密度", fontSize = 24.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ParticleDensity.entries.forEach { density ->
+                    Button(
+                        onClick = { SettingsManager.setParticleDensity(density) },
+                        enabled = settings.particleDensity != density,
+                    ) {
+                        Text(text = density.label, fontSize = 20.sp)
+                    }
+                }
+            }
+
+            // 游戏时长选择
+            Text(text = "游戏时长", fontSize = 24.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                listOf(30, 60, 90, 120).forEach { seconds ->
+                    Button(
+                        onClick = { SettingsManager.setGameDuration(seconds) },
+                        enabled = settings.gameDurationSeconds != seconds,
+                    ) {
+                        Text(text = "${seconds}s", fontSize = 20.sp)
+                    }
+                }
+            }
+
+            // 重置数据
+            if (showConfirmReset.value) {
+                Text(text = "确定要清空所有成就、布局和设置吗？", fontSize = 22.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Button(onClick = {
+                        SettingsManager.resetAll()
+                        showConfirmReset.value = false
+                    }) {
+                        Text(text = "确认重置", fontSize = 22.sp)
+                    }
+                    Button(onClick = { showConfirmReset.value = false }) {
+                        Text(text = "取消", fontSize = 22.sp)
+                    }
+                }
+            } else {
+                Button(onClick = { showConfirmReset.value = true }) {
+                    Text(text = "重置所有数据", fontSize = 24.sp)
+                }
+            }
+
+            Button(onClick = onClose) {
+                Text(text = "关闭", fontSize = 24.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingRow(
+    label: String,
+    control: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = label, fontSize = 24.sp)
+        control()
+    }
+}

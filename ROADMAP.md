@@ -61,7 +61,10 @@
 - [x] TripoClient 占位：无 token 时返回程序化五角星 mesh；token 已注入 `BuildConfig`
 - [x] AchievementManager：本地成就与统计系统，11 个成就（清洁/整理/速度/完美/高分/连续/家具规划等），SharedPreferences 持久化
 - [x] GameHUDWindow 成就解锁提示：游戏结束阶段显示新解锁成就列表，5 秒后自动消失
-- [x] **多窗口 SpatialUI**：`Main.kt` 注册 HUD / Achievements / Help 三个 `WindowContainer`；`GameStage` 启动时全部打开；HUD 内提供「成就」「帮助」按钮重新打开对应窗口
+- [x] **多窗口 SpatialUI**：`Main.kt` 注册 HUD / Achievements / Help / Settings / FurnitureLibrary / DailyChallenges 六个 `WindowContainer`；`GameStage` 启动时全部打开；HUD 内提供对应按钮重新打开窗口
+- [x] **SettingsManager**：音效开关、粒子密度、游戏时长、性能 HUD 显示，SharedPreferences 持久化
+- [x] **Furniture Library**：家具库窗口 + `FurnitureManager.spawnProceduralFurniture()`，可选择 9 种程序化家具生成到光标前方
+- [x] **Daily Challenges**：每日 5 个挑战目标（清洁/整理/活跃/空间规划/布局保存），跨天自动刷新，游戏事件自动累计
 
 ## 5. 还没做但计划做（优先级排序）
 
@@ -112,7 +115,7 @@
    - 🟡 大房间下的 mesh LOD / 平面管理待补
 
 8. **把官网 Samples 中尚未用到的能力补全**
-   - ✅ **多窗口（Multi-Window）**：主 HUD + 成就面板 + 帮助面板，应用启动时自动打开三个独立 `WindowContainer`
+   - ✅ **多窗口（Multi-Window）**：主 HUD + 成就面板 + 帮助面板 + 设置面板 + 家具库 + 每日挑战，应用启动时自动打开六个独立 `WindowContainer`
    - **Welcome Space**：做一个游戏开始前的欢迎/大厅空间，或模式选择空间
    - **Spatial Video**：结算或教程阶段播放空间视频
 
@@ -135,10 +138,13 @@
 
 ### 第一优先级：把「交互体验」15 分的硬性要求补齐
 
-✅ **多窗口已实现**。当前有三个独立 `WindowContainer`：
-1. **主 HUD 窗口**：保留模式选择、计时、分数、性能指标；提供打开成就/帮助窗口的按钮。
-2. **成就面板窗口**：显示所有成就及解锁状态、已解锁数量统计。
-3. **帮助/设置窗口**：三种模式玩法说明、手势交互提示。
+✅ **多窗口已实现**。当前有六个独立 `WindowContainer`：
+1. **主 HUD 窗口**：保留模式选择、计时、分数、性能指标；提供打开其他窗口的按钮。
+2. **成就面板窗口**：显示所有成就及解锁状态。
+3. **帮助窗口**：三种模式玩法说明、手势交互提示。
+4. **设置窗口**：音效、粒子密度、游戏时长、性能 HUD 开关、重置数据。
+5. **家具库窗口**：选择程序化家具模型生成到场景中。
+6. **每日挑战窗口**：显示今日 5 个挑战目标及进度。
 
 ### 第二优先级：补全官网 Samples 中没用到的能力
 

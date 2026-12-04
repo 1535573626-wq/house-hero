@@ -23,18 +23,23 @@ private const val TAG_RADIUS = 0.035f
 private const val TAG_OFFSET_Y = 0.04f
 private const val GRAB_SCALE = 1.08f
 
-private val FURNITURE_TYPES = listOf(
-    SemanticLabelType.SOFA,
-    SemanticLabelType.CABINET,
-    SemanticLabelType.BED,
-    SemanticLabelType.TABLE,
-    SemanticLabelType.CHAIR,
-    SemanticLabelType.REFRIGERATOR,
-    SemanticLabelType.WASHING_MACHINE,
-    SemanticLabelType.AIR_CONDITIONER,
-    SemanticLabelType.PLANT,
-    SemanticLabelType.LAMP,
-)
+enum class FurnitureType(
+    val label: String,
+    val semantic: SemanticLabelType,
+    val size: Vector3,
+) {
+    SOFA("沙发", SemanticLabelType.SOFA, Vector3(0.80f, 0.45f, 0.35f)),
+    BED("床", SemanticLabelType.BED, Vector3(0.90f, 0.40f, 1.90f)),
+    TABLE("桌子", SemanticLabelType.TABLE, Vector3(0.70f, 0.50f, 0.70f)),
+    CHAIR("椅子", SemanticLabelType.CHAIR, Vector3(0.35f, 0.50f, 0.35f)),
+    CABINET("柜子", SemanticLabelType.CABINET, Vector3(0.50f, 0.80f, 0.35f)),
+    REFRIGERATOR("冰箱", SemanticLabelType.REFRIGERATOR, Vector3(0.40f, 0.90f, 0.40f)),
+    WASHING_MACHINE("洗衣机", SemanticLabelType.WASHING_MACHINE, Vector3(0.40f, 0.55f, 0.40f)),
+    PLANT("绿植", SemanticLabelType.PLANT, Vector3(0.25f, 0.50f, 0.25f)),
+    LAMP("落地灯", SemanticLabelType.LAMP, Vector3(0.15f, 0.90f, 0.15f)),
+}
+
+private val SCAN_FURNITURE_TYPES = FurnitureType.entries.map { it.semantic }
 
 private val SEMANTIC_COLORS = mapOf(
     SemanticLabelType.SOFA to Color4(0.95f, 0.55f, 0.25f, 0.90f),
@@ -73,6 +78,7 @@ data class FurnitureItem(
     val material: UnlitMaterial,
     val fillMaterial: PhysicallyBasedMaterial,
     val originalColor: Color4,
+    val isProcedural: Boolean = false,
     var isGrabbed: Boolean = false,
     var wasColliding: Boolean = false,
 )
@@ -89,6 +95,7 @@ object FurnitureManager {
     val root: Entity = Entity()
 
     private val items = mutableListOf<FurnitureItem>()
+    private var proceduralCounter = 0L
 
     /**
      * 在 [surface] 上根据真实扫描家具生成占位模型。
@@ -98,7 +105,7 @@ object FurnitureManager {
     fun spawnFurniture(surface: FloorSurface, savedLayout: List<FurnitureSnapshot>? = null) {
         reset()
 
-        val meshes = FURNITURE_TYPES
+        val meshes = SCAN_FURNITURE_TYPES
             .flatMap { RoomSurfaceManager.getFurnitureMeshes(it) }
             .sortedByDescending { it.boundingBoxSize.x * it.boundingBoxSize.y * it.boundingBoxSize.z }
             .take(MAX_PLACEHOLDERS)
@@ -110,7 +117,7 @@ object FurnitureManager {
         }
 
         meshes.forEachIndexed { index, meshAnchor ->
-            val primarySemantic = meshAnchor.semantics.firstOrNull { it in FURNITURE_TYPES }
+            val primarySemantic = meshAnchor.semantics.firstOrNull { it in SCAN_FURNITURE_TYPES }
                 ?: SemanticLabelType.UNKNOWN
             val color = SEMANTIC_COLORS[primarySemantic] ?: Color4(0.75f, 0.75f, 0.75f, 0.90f)
             val label = primarySemantic.name
@@ -224,6 +231,62 @@ object FurnitureManager {
 
     fun itemCount(): Int = items.size
 
+    /**
+     * 从家具库生成一个程序化家具模型到 HMD 光标前方。
+     */
+    fun spawnProceduralFurniture(type: FurnitureType) {
+        val cursorPos = VacuumManager.currentPosition
+        val floorY = RoomSurfaceManager.getAllFurnitureMeshes()
+            .map { it.transform.position.y - it.boundingBoxSize.y * 0.5f }
+            .minOrNull() ?: 0f
+
+        val position = Vector3(cursorPos.x, floorY + type.size.y * 0.5f, cursorPos.z - 0.6f)
+        val color = SEMANTIC_COLORS[type.semantic] ?: Color4(0.75f, 0.75f, 0.75f, 0.90f)
+        val mesh = MeshResource.createBox(type.size, 0.01f) ?: return
+
+        val (entity, material) = createWireframeShell(mesh, color)
+        val (fillEntity, fillMaterial) = createGhostFill(mesh, color)
+        val tagEntity = createTag(type.size, color)
+
+        entity.addChild(fillEntity)
+        entity.addChild(tagEntity)
+        entity.components[TransformComponent::class.java]?.apply {
+            this.position = position
+            quaternion = Quat.identity()
+        }
+
+        root.addChild(entity)
+        items.add(
+            FurnitureItem(
+                anchorUUID = UUID(0L, proceduralCounter++),
+                label = type.name,
+                entity = entity,
+                fillEntity = fillEntity,
+                tagEntity = tagEntity,
+                size = type.size,
+                material = material,
+                fillMaterial = fillMaterial,
+                originalColor = color,
+                isProcedural = true,
+            ),
+        )
+        ChallengeManager.onFurnitureSpawned(1)
+    }
+
+    /**
+     * 清空所有程序化生成的家具，保留扫描生成的真实家具占位模型。
+     */
+    fun clearProceduralFurniture() {
+        val iterator = items.iterator()
+        while (iterator.hasNext()) {
+            val item = iterator.next()
+            if (item.isProcedural) {
+                item.entity.destroy()
+                iterator.remove()
+            }
+        }
+    }
+
     fun reset() {
         items.forEach { it.entity.destroy() }
         items.clear()
@@ -297,7 +360,7 @@ object FurnitureManager {
         val itemMin = itemPos - item.size * 0.5f
         val itemMax = itemPos + item.size * 0.5f
 
-        val collides = FURNITURE_TYPES
+        val collides = SCAN_FURNITURE_TYPES
             .flatMap { RoomSurfaceManager.getFurnitureMeshes(it) }
             .any { mesh ->
                 if (mesh.anchorUUID == item.anchorUUID) return@any false

@@ -4,8 +4,10 @@ import android.app.Application
 import com.pico.spatial.ui.foundation.dsl.launch
 import com.roomhero.app.mainApp
 import com.roomhero.app.manager.AchievementManager
+import com.roomhero.app.manager.ChallengeManager
 import com.roomhero.app.manager.FeedbackManager
 import com.roomhero.app.manager.FurnitureAnchorManager
+import com.roomhero.app.manager.SettingsManager
 import com.roomhero.app.network.TripoClient
 
 class SpatialApplication : Application() {
@@ -14,8 +16,10 @@ class SpatialApplication : Application() {
         FeedbackManager.init(this)
         FurnitureAnchorManager.init(this)
         TripoClient.init(this)
+        SettingsManager.init(this)
         AchievementManager.init(this)
         AchievementManager.onAppOpened()
+        ChallengeManager.init(this)
         launch(::mainApp)
     }
 }
