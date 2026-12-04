@@ -19,6 +19,7 @@ import com.pico.spatial.ui.platform.containers.openWindowContainer
 import com.roomhero.app.manager.AchievementManager
 import com.roomhero.app.manager.ChallengeManager
 import com.roomhero.app.manager.DirtManager
+import com.roomhero.app.manager.WelcomeController
 import com.roomhero.app.manager.FeedbackManager
 import com.roomhero.app.manager.FurnitureAnchorManager
 import com.roomhero.app.manager.FurnitureManager
@@ -40,18 +41,23 @@ import kotlinx.coroutines.launch
 @Composable
 fun GameStage() {
     val sessionId by GameStateManager.sessionId.collectAsState()
+    val welcomeDismissed by WelcomeController.dismissed.collectAsState()
     var hasPaused by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
 
-    // Stage 启动后自动打开全部 SpatialUI 窗口
-    LaunchedEffect(Unit) {
-        context.openWindowContainer("HUD")
-        context.openWindowContainer("Achievements")
-        context.openWindowContainer("Help")
-        context.openWindowContainer("Settings")
-        context.openWindowContainer("FurnitureLibrary")
-        context.openWindowContainer("DailyChallenges")
+    // 根据 Welcome Space 状态打开不同窗口
+    LaunchedEffect(welcomeDismissed) {
+        if (welcomeDismissed) {
+            context.openWindowContainer("HUD")
+            context.openWindowContainer("Achievements")
+            context.openWindowContainer("Help")
+            context.openWindowContainer("Settings")
+            context.openWindowContainer("FurnitureLibrary")
+            context.openWindowContainer("DailyChallenges")
+        } else {
+            context.openWindowContainer("Welcome")
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -71,8 +77,10 @@ fun GameStage() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    key(sessionId) {
-        MainStageContent()
+    if (welcomeDismissed) {
+        key(sessionId) {
+            MainStageContent()
+        }
     }
 }
 

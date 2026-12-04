@@ -6,12 +6,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.platform.containers.WindowContainerScope
+import com.pico.spatial.ui.platform.containers.openWindowContainer
 
 /**
  * 帮助 / 玩法说明窗口。
@@ -22,6 +24,8 @@ import com.pico.spatial.ui.platform.containers.WindowContainerScope
 fun WindowContainerScope.HelpWindow(
     onClose: () -> Unit = {},
 ) {
+    val context = LocalContext.current
+
     PicoTheme {
         Column(
             modifier = Modifier
@@ -59,6 +63,10 @@ fun WindowContainerScope.HelpWindow(
                     "做家务时也可直接用手点击窗口按钮。",
                 fontSize = 20.sp,
             )
+
+            Button(onClick = { context.openWindowContainer("SpatialVideo") }) {
+                Text(text = "▶️ 播放教程视频", fontSize = 24.sp)
+            }
 
             Button(onClick = onClose) {
                 Text(text = "知道了", fontSize = 24.sp)

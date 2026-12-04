@@ -65,6 +65,10 @@
 - [x] **SettingsManager**：音效开关、粒子密度、游戏时长、性能 HUD 显示，SharedPreferences 持久化
 - [x] **Furniture Library**：家具库窗口 + `FurnitureManager.spawnProceduralFurniture()`，可选择 9 种程序化家具生成到光标前方
 - [x] **Daily Challenges**：每日 5 个挑战目标（清洁/整理/活跃/空间规划/布局保存），跨天自动刷新，游戏事件自动累计
+- [x] **UI 视觉统一**：三模式主题色（清洁=暖橙、整理=青蓝、家具=自然绿）、阶段标题、模式按钮高亮
+- [x] **Welcome Space**：`WelcomeWindow` + `WelcomeController`，应用启动时先显示大厅，选择模式后进入游戏
+- [x] **Spatial Video**：`SpatialVideoWindow` 播放 `res/raw/tutorial.mp4`，从 Help 面板打开
+- [x] **ARCHITECTURE.md**：架构说明、模块职责、数据流、二次开发指南
 
 ## 5. 还没做但计划做（优先级排序）
 
@@ -116,8 +120,8 @@
 
 8. **把官网 Samples 中尚未用到的能力补全**
    - ✅ **多窗口（Multi-Window）**：主 HUD + 成就面板 + 帮助面板 + 设置面板 + 家具库 + 每日挑战，应用启动时自动打开六个独立 `WindowContainer`
-   - **Welcome Space**：做一个游戏开始前的欢迎/大厅空间，或模式选择空间
-   - **Spatial Video**：结算或教程阶段播放空间视频
+   - ✅ **Welcome Space**：应用启动大厅，选择清洁/整理/摆家具模式后进入游戏
+   - ✅ **Spatial Video**：帮助面板播放本地教程视频（`res/raw/tutorial.mp4`）
 
 9. **打包与提交**
    - 生成 release APK
@@ -149,9 +153,11 @@
 ### 第二优先级：补全官网 Samples 中没用到的能力
 
 对应官网 9 个 Samples 方向：
-- **Welcome Space**：做一个游戏开始前的欢迎/大厅空间（可用 Spatial Editor 创作，也可代码写）。
-- **Spatial Video**：在欢迎界面或结算界面播放空间视频（教程/奖励动画）。
-- **Sample Pages** 综合展示：把多窗口、动画、物理、粒子、音频整合成一个完整体验。
+- ✅ **Welcome Space**：应用启动大厅已实现
+- ✅ **Spatial Video**：教程视频窗口已实现
+- **Sample Pages** 综合展示：把多窗口、动画、物理、粒子、音频整合成一个完整体验（已大部分覆盖，可进一步包装）。
+- **Animation** 高级用法：可补充模式切换过渡、成就解锁动画序列。
+- **Physics** 高级用法：清洁模式可给彩带加轻微物理摆动。
 
 参考官方资源：
 - [PICO Spatial SDK Samples](https://github.com/Pico-Developer/PICO-Spatial-SDK-Samples)

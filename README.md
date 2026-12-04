@@ -24,18 +24,18 @@
 | **Spatial Mesh** | 扫描真实地面、桌面、家具 mesh；清洁/整理/摆家具均依赖空间网格 | ✅ 已用 |
 | **Plane Tracking** | 检测 FLOOR / TABLE 平面，作为游戏表面 | ✅ 已用 |
 | **Spatial ML / Sense Mesh** | 真实家具语义识别（TABLE/CABINET/SOFA/BED/CHAIR 等）+ 桌面真实物体识别 | ✅ 已用 |
-| **Spatial UI** | HUD 面板、模式选择、计时、分数、性能指标 | ✅ 已用 |
+| **Spatial UI** | 6 个独立 `WindowContainer`：HUD / 成就 / 帮助 / 设置 / 家具库 / 每日挑战 | ✅ 已用 |
+| **Welcome Space** | 应用启动大厅，选择清洁/整理/摆家具模式 | ✅ 已用 |
+| **Spatial Video** | 帮助面板播放本地教程视频（`res/raw/tutorial.mp4`） | ✅ 已用 |
 | **HMD Tracking** | 头部前方吸尘器/抓取光标 | ✅ 已用 |
 | **Hand Tracking / Gesture** | 捏合右手确认开始/放下家具/重置（代码已接入，Emulator 缺权限，需真机验证） | 🟡 已接待验证 |
 | **Spatial Audio** | 清洁/整理/游戏结束 3D 音效 | ✅ 已用 |
 | **Physics** | 家具物理碰撞检测与警告 | ✅ 已用 |
-| **Animation** | 奖励旋转浮动、成功缩放脉冲 | ✅ 已用 |
+| **Animation** | 奖励旋转浮动、成功缩放脉冲、UI 过渡动画 | ✅ 已用 |
 | **Particle Component** | 游戏结束彩带雨、成功闪光点 | ✅ 已用 |
 | **Spatial Anchor** | 家具布局持久化 | ✅ 已用 |
 | **Tripo 3D 生成** | 游戏结束后 AI 生成 3D 奖励模型（v3 API，本地缓存，并发加载） | ✅ 已接待验证 |
-| **Welcome Space** | 暂未接入，可作为后续「游戏大厅/欢迎空间」 | 🟡 待接入 |
-| **Spatial Video** | 暂未接入，可作为后续「教程/结算视频」或「奖励展示」 | 🟡 待接入 |
-| **多窗口（Multi-Window）** | 当前仅一个 HUD 窗口；可扩展为「主 HUD + 成就面板 + 设置面板」 | 🟡 待接入 |
+| **多窗口（Multi-Window）** | 主 HUD + 5 个辅助窗口，满足评分硬性要求 | ✅ 已用 |
 
 ## 性能优化亮点
 
@@ -71,12 +71,15 @@ Release APK：
 
 ```
 app/src/main/java/com/roomhero/app/
-├── content/           # GameStage（三种模式舞台）
+├── content/           # GameStage（Welcome Space + 三种模式舞台）
 ├── manager/           # DirtManager / OrganizeManager / FurnitureManager /
 │                      #  HandTrackingManager / RoomSurfaceManager /
 │                      #  FurnitureAnchorManager / FeedbackManager /
-│                      #  RewardManager / PerformanceManager / AchievementManager
-├── ui/                # GameHUDWindow（SpatialUI HUD）
+│                      #  RewardManager / PerformanceManager / AchievementManager /
+│                      #  SettingsManager / ChallengeManager / WelcomeController
+├── ui/                # GameHUDWindow / WelcomeWindow / AchievementWindow /
+│                      #  DailyChallengesWindow / FurnitureLibraryWindow /
+│                      #  SettingsWindow / HelpWindow / SpatialVideoWindow / AppTheme
 ├── viewmodel/         # GameStateManager
 ├── network/           # TripoClient（v3 API，本地缓存）
 └── platform/          # SpatialApplication / LaunchActivity
@@ -85,8 +88,9 @@ app/src/main/java/com/roomhero/app/
 ## 待完成 / 阻塞项
 
 - [ ] **真机验证** — 当前只有 PICO Emulator，手部追踪权限、SpatialML 真实物体识别、Tripo 真实 API 调用需在真机上确认。比赛入围后可申请北京/上海/广州字节工区线下真机调试。
-- [ ] **Welcome Space / Spatial Video / 多窗口** — 对应官网 PICO Spatial SDK Samples 中尚未用到的能力，计划作为下一轮扩展。
 - [ ] **性能最终调优** — 已做第一轮/第二轮性能压榨，真机后再根据 FPS/帧时间进一步压 LOD/DrawCall
+- [ ] **Release 签名 APK** — 当前 `assembleRelease` 生成 unsigned APK，提交前需配置正式签名
+- [ ] **演示视频录制** — 需在 Emulator 或真机录制 1 分钟演示视频
 
 ## 开发环境
 
@@ -100,5 +104,6 @@ app/src/main/java/com/roomhero/app/
 ## 相关文档
 
 - [ROADMAP.md](ROADMAP.md) — 项目全景与进度
+- [ARCHITECTURE.md](ARCHITECTURE.md) — 架构说明与二次开发指南
 - [TRIPO_TOKEN_PLAN.md](TRIPO_TOKEN_PLAN.md) — Tripo token 使用计划
 - [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md) — 交接/恢复上下文速查

@@ -35,9 +35,21 @@ android {
         buildConfigField("String", "TRIPO_API_ENDPOINT", "\"$tripApiEndpoint\"")
     }
 
+    signingConfigs {
+        create("release") {
+            // 使用 debug keystore 生成可安装的 release APK
+            // 正式提交前替换为正式签名
+            storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

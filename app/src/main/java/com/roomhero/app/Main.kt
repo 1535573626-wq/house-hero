@@ -13,6 +13,8 @@ import com.roomhero.app.ui.FurnitureLibraryWindow
 import com.roomhero.app.ui.GameHUDWindow
 import com.roomhero.app.ui.HelpWindow
 import com.roomhero.app.ui.SettingsWindow
+import com.roomhero.app.ui.SpatialVideoWindow
+import com.roomhero.app.ui.WelcomeWindow
 
 fun mainApp(scope: SpatialAppScope) =
     with(scope) {
@@ -77,6 +79,26 @@ fun mainApp(scope: SpatialAppScope) =
         ) {
             PicoTheme {
                 DailyChallengesWindow()
+            }
+        }
+
+        // Spatial Video — 教程视频窗口
+        WindowContainer(
+            id = "SpatialVideo",
+            defaultSize = WindowContainerSize(width = 960.dp, height = 640.dp),
+        ) {
+            PicoTheme {
+                SpatialVideoWindow()
+            }
+        }
+
+        // Welcome Space — 游戏大厅 / 模式选择
+        WindowContainer(
+            id = "Welcome",
+            defaultSize = WindowContainerSize(width = 880.dp, height = 620.dp),
+        ) {
+            PicoTheme {
+                WelcomeWindow()
             }
         }
     }

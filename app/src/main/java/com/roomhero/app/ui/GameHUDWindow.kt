@@ -12,6 +12,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,7 +59,20 @@ fun WindowContainerScope.GameHUDWindow() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(text = "House Hero", fontSize = 48.sp)
+            val themeColor = AppTheme.primaryFor(gameState.mode)
+
+            Text(
+                text = "House Hero",
+                fontSize = 48.sp,
+                color = themeColor,
+            )
+
+            // 模式标签
+            Text(
+                text = modeLabel(gameState.mode),
+                fontSize = 22.sp,
+                color = AppTheme.secondaryFor(gameState.mode),
+            )
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = { context.openWindowContainer("Achievements") }) {
@@ -131,25 +145,63 @@ private fun HandGestureHint(gameState: com.roomhero.app.viewmodel.GameState) {
 @Composable
 private fun ModeSelector(currentMode: AppMode) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Button(
-            onClick = { GameStateManager.switchMode(AppMode.Clean) },
-            enabled = currentMode != AppMode.Clean,
-        ) {
-            Text(text = "清洁模式", fontSize = 24.sp)
-        }
-        Button(
-            onClick = { GameStateManager.switchMode(AppMode.Organize) },
-            enabled = currentMode != AppMode.Organize,
-        ) {
-            Text(text = "整理模式", fontSize = 24.sp)
-        }
-        Button(
-            onClick = { GameStateManager.switchMode(AppMode.Furniture) },
-            enabled = currentMode != AppMode.Furniture,
-        ) {
-            Text(text = "摆家具", fontSize = 24.sp)
-        }
+        ModeButton(
+            label = "清洁模式",
+            mode = AppMode.Clean,
+            currentMode = currentMode,
+        )
+        ModeButton(
+            label = "整理模式",
+            mode = AppMode.Organize,
+            currentMode = currentMode,
+        )
+        ModeButton(
+            label = "摆家具",
+            mode = AppMode.Furniture,
+            currentMode = currentMode,
+        )
     }
+}
+
+@Composable
+private fun ModeButton(
+    label: String,
+    mode: AppMode,
+    currentMode: AppMode,
+) {
+    val isSelected = mode == currentMode
+    val color = AppTheme.primaryFor(mode)
+    Button(
+        onClick = { GameStateManager.switchMode(mode) },
+        enabled = !isSelected,
+    ) {
+        Text(
+            text = if (isSelected) "● $label" else label,
+            fontSize = 24.sp,
+            color = if (isSelected) color else Color.Unspecified,
+        )
+    }
+}
+
+private fun modeLabel(mode: AppMode): String = when (mode) {
+    AppMode.Clean -> "🧹 清洁模式"
+    AppMode.Organize -> "📦 整理模式"
+    AppMode.Furniture -> "🛋️ 摆家具模式"
+}
+
+@Composable
+private fun PhaseHeader(phase: GamePhase, color: Color) {
+    val label = when (phase) {
+        GamePhase.Scanning -> "准备中"
+        GamePhase.Ready -> "就绪"
+        GamePhase.Playing -> "进行中"
+        GamePhase.Finished -> "已结束"
+    }
+    Text(
+        text = "● $label",
+        fontSize = 22.sp,
+        color = color,
+    )
 }
 
 @Composable
@@ -157,6 +209,7 @@ private fun CleanHUD(
     gameState: com.roomhero.app.viewmodel.GameState,
     scope: kotlinx.coroutines.CoroutineScope,
 ) {
+    PhaseHeader(phase = gameState.phase, color = AppTheme.cleanPrimary)
     when (gameState.phase) {
         GamePhase.Scanning -> {
             Text(text = "扫描地面中，请缓慢环顾四周…", fontSize = 28.sp)
@@ -193,6 +246,7 @@ private fun OrganizeHUD(
     gameState: com.roomhero.app.viewmodel.GameState,
     scope: kotlinx.coroutines.CoroutineScope,
 ) {
+    PhaseHeader(phase = gameState.phase, color = AppTheme.organizePrimary)
     when (gameState.phase) {
         GamePhase.Scanning -> {
             Text(text = "扫描桌面中，请注视桌面…", fontSize = 28.sp)
@@ -231,6 +285,7 @@ private fun FurnitureHUD(
     gameState: com.roomhero.app.viewmodel.GameState,
     scope: kotlinx.coroutines.CoroutineScope,
 ) {
+    PhaseHeader(phase = gameState.phase, color = AppTheme.furniturePrimary)
     when (gameState.phase) {
         GamePhase.Scanning -> {
             Text(text = "扫描地面中，准备物理世界…", fontSize = 28.sp)
