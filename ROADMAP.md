@@ -129,6 +129,7 @@
    - ✅ DirtManager 分帧生成彩带
    - ✅ RewardManager 对象池复用 Entity/Material
    - ✅ Tripo 模型并发生成 + 生成中旋转 loading 占位
+   - ✅ Emulator 演示优化：PerformanceManager 250ms 刷新、默认关闭 perf HUD、按需打开辅助窗口、污渍上限 120、结束粒子 400
    - 🟡 大房间下的 mesh LOD / 平面管理待补
 
 10. **把官网 Samples 中尚未用到的能力补全**
@@ -206,8 +207,8 @@
 
 ### 第六优先级：演示视频与提交材料（路演表现 10 分）
 
-- [x] 使用 `adb shell screenrecord` 在 PICO Emulator 录制 20 秒演示视频 `/Users/ec/Desktop/飞书/house-hero-demo.mp4`（13MB）。
-- [x] 截取 Welcome Space 大厅关键截图 `/Users/ec/Desktop/飞书/house-hero-screenshot-1.png`。
+- [x] 使用 `adb shell screenrecord` 在 PICO Emulator 录制 20 秒演示视频 `/Users/ec/Desktop/飞书/house-hero-demo-final.mp4`（8.3MB），性能优化后重新录制。
+- [x] 截取 Welcome Space 大厅关键截图 `/Users/ec/Desktop/飞书/house-hero-screenshot-2.png`。
 - [x] 生成 release APK：`app/build/outputs/apk/release/app-release.apk`。
 - [ ] 如比赛要求 1 分钟完整流程视频，可继续录制清洁/整理/摆家具实际操作片段。
 

@@ -56,6 +56,7 @@
 - **对象池**：RewardManager 复用奖励 Entity/Material
 - **并发加载**：多个 Tripo 奖杯 `async` 并行生成，生成中显示 loading 占位
 - **性能 HUD**：实时显示 FPS / 帧时间 / 实体数 / 估算 DrawCall / 估算三角面
+- **Emulator 演示优化**：降低 PerformanceManager 刷新频率、默认关闭性能 HUD、减少同时打开的窗口数、限制污渍/粒子数量，显著降低 Emulator 卡顿
 
 ## 运行方式
 
@@ -102,7 +103,7 @@ app/src/main/java/com/roomhero/app/
 
 - [ ] **真机验证** — 当前只有 PICO Emulator，手部追踪权限、SpatialML 真实物体识别、Tripo 真实 API 调用需在真机上确认。比赛入围后可申请北京/上海/广州字节工区线下真机调试。
 - [x] **Release 签名 APK** — `assembleRelease` 已通过 debug keystore 成功构建，输出 `app/build/outputs/apk/release/app-release.apk`
-- [x] **演示视频录制** — 已在 PICO Emulator 录制 20 秒演示视频 `/Users/ec/Desktop/飞书/house-hero-demo.mp4`（13MB），覆盖 Welcome Space 大厅与三模式主菜单
+- [x] **演示视频录制** — 已在 PICO Emulator 录制 20 秒演示视频 `/Users/ec/Desktop/飞书/house-hero-demo-final.mp4`（8.3MB），覆盖 Welcome Space 大厅与三模式主菜单；性能优化后录制
 - [ ] **性能最终调优** — 已做第一轮/第二轮性能压榨，真机后再根据 FPS/帧时间进一步压 LOD/DrawCall
 
 ## 开发环境
