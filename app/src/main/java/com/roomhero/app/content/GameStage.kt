@@ -57,13 +57,8 @@ fun GameStage() {
                 videoWindowId?.let { context.openWindowContainer(it) }
             }
             WelcomeController.Stage.Dismissed -> {
+                // 默认只打开主 HUD，其他辅助窗口通过 HUD 按钮按需打开，降低 Emulator 初始负载
                 context.openWindowContainer("HUD")
-                context.openWindowContainer("Achievements")
-                context.openWindowContainer("Help")
-                context.openWindowContainer("Settings")
-                context.openWindowContainer("Profile")
-                context.openWindowContainer("FurnitureLibrary")
-                context.openWindowContainer("DailyChallenges")
             }
         }
     }

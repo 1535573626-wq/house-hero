@@ -35,9 +35,11 @@ object PerformanceManager {
     private var frameCount = 0
     private var lastFpsTimeNs = 0L
     private var lastFrameTimeNs = 0L
+    private var lastStatsTimeNs = 0L
+    private var skippedFrames = 0
 
     /**
-     * 每帧调用一次。
+     * 每帧调用一次，但性能统计每 250ms 才刷新一次，避免每帧遍历场景加重卡顿。
      */
     fun onFrame() {
         val now = System.nanoTime()
@@ -60,10 +62,14 @@ object PerformanceManager {
             lastFpsTimeNs = now
         }
 
-        val entities = estimateEntityCount()
-        _entityCount.value = entities
-        _estimatedDrawCalls.value = estimateDrawCalls()
-        _estimatedTriangles.value = estimateTriangles()
+        // 场景复杂度统计降低频率：每 250ms 一次
+        if (lastStatsTimeNs == 0L || (now - lastStatsTimeNs) >= 250_000_000L) {
+            lastStatsTimeNs = now
+            val entities = estimateEntityCount()
+            _entityCount.value = entities
+            _estimatedDrawCalls.value = estimateDrawCalls()
+            _estimatedTriangles.value = estimateTriangles()
+        }
     }
 
     fun reset() {

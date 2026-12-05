@@ -66,7 +66,7 @@ object SettingsManager {
                     ?: ParticleDensity.MEDIUM.name,
             ),
             gameDurationSeconds = pref.getInt(KEY_GAME_DURATION, 60),
-            showPerfHud = pref.getBoolean(KEY_SHOW_PERF_HUD, true),
+            showPerfHud = pref.getBoolean(KEY_SHOW_PERF_HUD, false),
         )
     }
 }

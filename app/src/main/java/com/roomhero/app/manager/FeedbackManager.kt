@@ -125,7 +125,7 @@ object FeedbackManager {
                 torusInnerRadius = 0f,
             )
             mainSimulation.apply {
-                maxParticleCount = 2000
+                maxParticleCount = 400
                 startColor = ParticleColorVaryingProperty(
                     ParticleVaryingPropertyType.RANDOM,
                     Color4(1f, 0.2f, 0.4f, 1f),

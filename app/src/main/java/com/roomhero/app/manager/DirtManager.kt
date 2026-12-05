@@ -18,7 +18,7 @@ import com.roomhero.app.model.StainType
 import kotlin.random.Random
 import kotlinx.coroutines.yield
 
-private const val MAX_STAIN_PIECES = 220
+private const val MAX_STAIN_PIECES = 120
 private const val GRID_CELL_SIZE = 0.35f
 private const val CLEAN_RADIUS = 0.18f
 private const val LOD_DISTANCE = 1.5f
