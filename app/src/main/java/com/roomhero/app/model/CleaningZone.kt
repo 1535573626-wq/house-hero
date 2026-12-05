@@ -69,6 +69,7 @@ enum class StainType(
     val emoji: String,
     val requiredTool: CleaningTool,
     val caloriesPerUnit: Float,
+    val calorieMultiplier: Float = 1f,
 ) {
     DUST(
         id = "dust",
@@ -76,6 +77,7 @@ enum class StainType(
         emoji = "🌫️",
         requiredTool = CleaningTool.VACUUM,
         caloriesPerUnit = 0.5f,
+        calorieMultiplier = 1.0f,
     ),
     LEAVES(
         id = "leaves",
@@ -83,6 +85,7 @@ enum class StainType(
         emoji = "🍂",
         requiredTool = CleaningTool.VACUUM,
         caloriesPerUnit = 0.8f,
+        calorieMultiplier = 1.1f,
     ),
     MUD(
         id = "mud",
@@ -90,6 +93,7 @@ enum class StainType(
         emoji = "💩",
         requiredTool = CleaningTool.MOP,
         caloriesPerUnit = 1.2f,
+        calorieMultiplier = 1.3f,
     ),
     WATER(
         id = "water",
@@ -97,6 +101,7 @@ enum class StainType(
         emoji = "💧",
         requiredTool = CleaningTool.MOP,
         caloriesPerUnit = 0.6f,
+        calorieMultiplier = 1.0f,
     ),
     MAGMA(
         id = "magma",
@@ -104,6 +109,7 @@ enum class StainType(
         emoji = "🌋",
         requiredTool = CleaningTool.MOP,
         caloriesPerUnit = 2.0f,
+        calorieMultiplier = 1.6f,
     ),
     CONFETTI(
         id = "confetti",
@@ -111,6 +117,7 @@ enum class StainType(
         emoji = "🎉",
         requiredTool = CleaningTool.VACUUM,
         caloriesPerUnit = 0.7f,
+        calorieMultiplier = 1.05f,
     );
 
     companion object {

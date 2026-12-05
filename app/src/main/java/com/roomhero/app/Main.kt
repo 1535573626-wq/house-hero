@@ -13,6 +13,7 @@ import com.roomhero.app.ui.DailyChallengesWindow
 import com.roomhero.app.ui.FurnitureLibraryWindow
 import com.roomhero.app.ui.GameHUDWindow
 import com.roomhero.app.ui.HelpWindow
+import com.roomhero.app.ui.ProfileWindow
 import com.roomhero.app.ui.SettingsWindow
 import com.roomhero.app.ui.SpatialVideoWindow
 import com.roomhero.app.ui.WelcomeWindow
@@ -61,6 +62,16 @@ fun mainApp(scope: SpatialAppScope) =
         ) {
             PicoTheme {
                 SettingsWindow()
+            }
+        }
+
+        // 个人健身档案窗口
+        WindowContainer(
+            id = "Profile",
+            defaultSize = WindowContainerSize(width = 680.dp, height = 820.dp),
+        ) {
+            PicoTheme {
+                ProfileWindow()
             }
         }
 

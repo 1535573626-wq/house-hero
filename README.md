@@ -5,14 +5,14 @@
 
 ## 一句话介绍
 
-**House Hero** 把无聊的真实家务变成 MR 游戏：戴上 PICO 头显，自家地面变成满地派对彩带，桌面上的真实物品变成待整理目标，摆家具可以先在 MR 里试摆。打扫/整理/规划的过程被计时、计分、给成就，结束还有 3D 奖励从天而降。
+**House Hero** 把无聊的真实家务变成 MR 游戏：戴上 PICO 头显，自家地面变成满地派对彩带，桌面上的真实物品变成待整理目标，摆家具可以先在 MR 里试摆。打扫/整理/规划的过程被计时、计分、给成就、算卡路里，结束还有 3D 奖励从天而降。
 
 ## 核心玩法
 
 | 模式 | 玩法 | 真实空间交互 |
 |---|---|---|
-| **清洁模式** | 移动吸尘器光标吸走地面彩带 | 真实地面 / 彩带 LOD / 空间音效 / 成功粒子 |
-| **整理模式** | 把桌上物品拖入对应虚线收纳框 | 真实桌面 mesh / 真实物体 mesh 识别 / 智能分类标签 |
+| **清洁模式** | 多选区域与污渍类型，用匹配的清洁工具吸走/擦掉 | 真实地面/沙发/桌面/玻璃/墙面；彩带 LOD；空间音效；成功粒子 |
+| **整理模式** | 先扫描“整洁基线”，之后自动识别乱放物品并拖回原位 | 真实桌面 mesh / 真实物体 mesh 识别 / 智能分类标签 / 目标虚线框 |
 | **摆家具** | 抓起家具占位模型试摆新布局 | 真实家具 mesh / 线框 ghost / 碰撞警告 / 布局持久化 |
 
 ## 已集成的 PICO Spatial SDK 能力
@@ -24,9 +24,9 @@
 | **Spatial Mesh** | 扫描真实地面、桌面、家具 mesh；清洁/整理/摆家具均依赖空间网格 | ✅ 已用 |
 | **Plane Tracking** | 检测 FLOOR / TABLE 平面，作为游戏表面 | ✅ 已用 |
 | **Spatial ML / Sense Mesh** | 真实家具语义识别（TABLE/CABINET/SOFA/BED/CHAIR 等）+ 桌面真实物体识别 | ✅ 已用 |
-| **Spatial UI** | 6 个独立 `WindowContainer`：HUD / 成就 / 帮助 / 设置 / 家具库 / 每日挑战 | ✅ 已用 |
+| **Spatial UI** | 8 个独立 `WindowContainer`：HUD / 成就 / 帮助 / 设置 / 健身档案 / 家具库 / 每日挑战 / Welcome Space | ✅ 已用 |
 | **Welcome Space** | 应用启动大厅，选择清洁/整理/摆家具模式 | ✅ 已用 |
-| **Spatial Video** | 帮助面板播放本地教程视频（`res/raw/tutorial.mp4`） | ✅ 已用 |
+| **Spatial Video** | 三种模式教程视频 + 帮助面板通用教程视频（`res/raw/`） | ✅ 已用 |
 | **HMD Tracking** | 头部前方吸尘器/抓取光标 | ✅ 已用 |
 | **Hand Tracking / Gesture** | 捏合右手确认开始/放下家具/重置（代码已接入，Emulator 缺权限，需真机验证） | 🟡 已接待验证 |
 | **Spatial Audio** | 清洁/整理/游戏结束 3D 音效 | ✅ 已用 |
@@ -34,8 +34,15 @@
 | **Animation** | 奖励旋转浮动、成功缩放脉冲、UI 过渡动画 | ✅ 已用 |
 | **Particle Component** | 游戏结束彩带雨、成功闪光点 | ✅ 已用 |
 | **Spatial Anchor** | 家具布局持久化 | ✅ 已用 |
-| **Tripo 3D 生成** | 游戏结束后 AI 生成 3D 奖励模型（v3 API，本地缓存，并发加载） | ✅ 已接待验证 |
-| **多窗口（Multi-Window）** | 主 HUD + 5 个辅助窗口，满足评分硬性要求 | ✅ 已用 |
+| **Tripo 3D 生成** | 游戏结束后 AI 生成 3D 奖励模型；未来用于污渍/工具/收纳容器（v3 API，本地缓存，并发加载） | ✅ 已接待验证 |
+| **多窗口（Multi-Window）** | 主 HUD + 6 个辅助窗口，满足评分硬性要求 | ✅ 已用 |
+
+## 新功能亮点（2.0）
+
+- **清洁配置面板**：进入游戏前可选择清洁区域（地面/沙发/桌面/玻璃/墙面）、污渍类型（灰尘/落叶/泥巴/水渍/岩浆/彩带），系统自动匹配吸尘器/洗地机/抹布。
+- **整理基线系统**：首次整理时扫描房间“整洁状态”作为基线；后续自动对比当前 mesh，识别乱放物品并显示应放回的虚线框。
+- **健身环式档案**：根据模式、工具、污渍、时长估算卡路里；实时显示激活的肌肉群（手臂/肩膀/背部/核心/腿部）；累计经验值、历史记录、体重设置。
+- **模式教程视频**：选择模式后先播放专属教程视频（清洁/整理/摆家具），降低学习成本。
 
 ## 性能优化亮点
 
@@ -76,10 +83,12 @@ app/src/main/java/com/roomhero/app/
 │                      #  HandTrackingManager / RoomSurfaceManager /
 │                      #  FurnitureAnchorManager / FeedbackManager /
 │                      #  RewardManager / PerformanceManager / AchievementManager /
-│                      #  SettingsManager / ChallengeManager / WelcomeController
+│                      #  SettingsManager / ChallengeManager / WelcomeController /
+│                      #  RoomBaselineManager / CleaningTaskManager / ProfileManager
 ├── ui/                # GameHUDWindow / WelcomeWindow / AchievementWindow /
 │                      #  DailyChallengesWindow / FurnitureLibraryWindow /
-│                      #  SettingsWindow / HelpWindow / SpatialVideoWindow / AppTheme
+│                      #  SettingsWindow / HelpWindow / SpatialVideoWindow /
+│                      #  ProfileWindow / AppTheme
 ├── viewmodel/         # GameStateManager
 ├── network/           # TripoClient（v3 API，本地缓存）
 └── platform/          # SpatialApplication / LaunchActivity

@@ -107,6 +107,14 @@ Tripo 在这里的合理用法是生成**目标收纳容器**：
 | 玩具箱 | 整理模式容器 | `toy box, low poly, game asset` |
 | 小沙发 | 家具模式 | `small sofa, low poly, game asset` |
 | 木柜 | 家具模式 | `wooden cabinet, low poly, game asset` |
+| 落叶堆 | 清洁模式污渍 | `pile of autumn leaves, low poly, game asset` |
+| 泥巴块 | 清洁模式污渍 | `mud blob, low poly, game asset` |
+| 水渍 | 清洁模式污渍 | `water puddle, low poly, transparent, game asset` |
+| 岩浆斑块 | 清洁模式污渍 | `magma patch, low poly, glowing, game asset` |
+| 灰尘团 | 清洁模式污渍 | `dust cloud, low poly, game asset` |
+| 吸尘器 | 清洁工具光标 | `vacuum cleaner, low poly, game asset` |
+| 洗地机 | 清洁工具光标 | `mop bucket, low poly, game asset` |
+| 抹布 | 清洁工具光标 | `cleaning cloth, low poly, game asset` |
 
 同一类别多次使用时复用缓存，**不重复扣费**。
 

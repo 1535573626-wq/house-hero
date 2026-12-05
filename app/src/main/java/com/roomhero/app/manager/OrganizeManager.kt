@@ -193,7 +193,7 @@ object OrganizeManager {
             }
             .take(4) // 同屏最多 4 个真实物体，避免拥挤
             .mapIndexed { index, mesh ->
-                val label = guessLabel(mesh.boundingBoxSize)
+                val label = inferLabel(mesh.boundingBoxSize)
                 val color = CONTAINER_SPECS.find { it.label == label }?.itemColor
                     ?: CONTAINER_SPECS[index % CONTAINER_SPECS.size].itemColor
                 DetectedObject(
@@ -208,7 +208,7 @@ object OrganizeManager {
     /**
      * 根据包围盒尺寸推断收纳类别。
      */
-    private fun guessLabel(size: Vector3): String {
+    fun inferLabel(size: Vector3): String {
         val sorted = listOf(size.x, size.y, size.z).sorted()
         val min = sorted[0]
         val mid = sorted[1]
@@ -350,6 +350,93 @@ object OrganizeManager {
                 )
             )
         }
+    }
+
+    /**
+     * 根据整洁基线生成整理任务。
+     *
+     * 每个乱放物品会生成一个当前位置实体和一个目标位置虚线框。
+     * 目标位置可能为 null（如衣服找不到原位置），此时目标框放在最近衣柜/默认容器处。
+     */
+    fun spawnFromBaseline(misplaced: List<MisplacedItem>) {
+        reset()
+
+        if (misplaced.isEmpty()) return
+
+        misplaced.forEachIndexed { index, item ->
+            val color = CONTAINER_SPECS.find { it.label == item.label }?.itemColor
+                ?: CONTAINER_SPECS[index % CONTAINER_SPECS.size].itemColor
+            val spec = CONTAINER_SPECS.find { it.label == item.label }
+                ?: CONTAINER_SPECS[index % CONTAINER_SPECS.size]
+
+            // 当前位置实体：使用真实 mesh 或包围盒方块
+            val mesh = try {
+                MeshResource.loadFromMeshAnchor(item.anchorUUID)
+            } catch (_: Exception) {
+                MeshResource.createBox(item.size, 0.01f)
+            } ?: MeshResource.createBox(Vector3(ITEM_SIZE), 0f)
+                ?: return@forEachIndexed
+
+            val itemEntity = Entity().apply {
+                components.set(ModelComponent(mesh, createItemMaterial(color)))
+            }
+            itemEntity.components[TransformComponent::class.java]?.apply {
+                position = item.currentPosition
+                quaternion = Quat.identity()
+            }
+            root.addChild(itemEntity)
+
+            // 目标位置：基线位置 > 默认容器位置 > 当前位置前方
+            val targetPos = item.targetPosition ?: findContainerPosition(item.containerLabel, item.currentPosition)
+
+            val targetMesh = MeshResource.createBox(spec.size, 0.01f) ?: return@forEachIndexed
+            val targetEntity = Entity().apply {
+                components.set(ModelComponent(targetMesh, createWireframeMaterial(spec.containerColor)))
+            }
+            targetEntity.components[TransformComponent::class.java]?.apply {
+                position = targetPos
+                quaternion = Quat.identity()
+            }
+            root.addChild(targetEntity)
+
+            // 导航箭头/标签
+            val tagEntity = createTag(spec)
+            tagEntity.components[TransformComponent::class.java]?.position = Vector3(
+                targetPos.x,
+                targetPos.y + spec.size.y / 2f + TAG_RADIUS + TAG_OFFSET_Y,
+                targetPos.z,
+            )
+            root.addChild(tagEntity)
+
+            items.add(
+                OrganizeItem(
+                    id = index,
+                    label = spec.label,
+                    color = color,
+                    currentEntity = itemEntity,
+                    targetEntity = targetEntity,
+                ),
+            )
+        }
+    }
+
+    private fun findContainerPosition(containerLabel: String?, fallback: Vector3): Vector3 {
+        // 尝试找到对应语义的家具位置
+        val semantic = when (containerLabel) {
+            "衣柜", "Cabinet" -> SemanticLabelType.CABINET
+            "书架", "Shelf" -> SemanticLabelType.CABINET
+            "桌面", "Table" -> SemanticLabelType.TABLE
+            else -> null
+        }
+        val container = semantic?.let {
+            RoomSurfaceManager.getFurnitureMeshes(it)
+                .minByOrNull { mesh ->
+                    val dx = mesh.transform.position.x - fallback.x
+                    val dz = mesh.transform.position.z - fallback.z
+                    dx * dx + dz * dz
+                }
+        }
+        return container?.transform?.position ?: Vector3(fallback.x + 0.5f, fallback.y, fallback.z)
     }
 
     /**

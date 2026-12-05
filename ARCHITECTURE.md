@@ -37,21 +37,23 @@
 | `FurnitureLibraryWindow.kt` | 家具库：选择程序化家具模型生成到场景中 |
 | `SettingsWindow.kt` | 设置面板：音效、粒子密度、游戏时长、性能 HUD、重置数据 |
 | `HelpWindow.kt` | 帮助面板：玩法说明 + 打开 Spatial Video |
-| `SpatialVideoWindow.kt` | 教程视频窗口：播放 `res/raw/tutorial.mp4` |
+| `ProfileWindow.kt` | 健身档案窗口：卡路里/肌肉/经验/历史记录 |
+| `SpatialVideoWindow.kt` | 教程视频窗口：播放 `res/raw/` 下三种模式教程视频 |
 | `AppTheme.kt` | 应用级颜色 token 与简单动画包装 |
 
 ### 2.2 舞台层 (`app/src/main/java/com/roomhero/app/content/`)
 
 | 文件 | 职责 |
 |---|---|
-| `GameStage.kt` | 应用入口舞台：控制 Welcome Space 与三种游戏模式的切换生命周期 |
+| `GameStage.kt` | 应用入口舞台：控制 Welcome Space 与三种游戏模式的切换生命周期，管理 Profile 会话记录 |
 | `HomeStage.kt` | 早期备用舞台（当前未使用） |
 
 `GameStage` 的核心逻辑：
 1. 启动时打开 `Welcome` 窗口
 2. 用户选择模式后 `WelcomeController.dismissed = true`
-3. 打开其余 6 个窗口并进入 `MainStageContent`
+3. 打开其余 7 个窗口并进入 `MainStageContent`
 4. `MainStageContent` 根据 `GameStateManager.gameState.mode` 渲染 Clean / Organize / Furniture 三种 `SpatialView`
+5. 各模式在 Playing 阶段调用 `ProfileManager` 实时记录卡路里与肌肉群
 
 ### 2.3 管理层 (`app/src/main/java/com/roomhero/app/manager/`)
 
@@ -71,6 +73,9 @@
 | `ChallengeManager.kt` | 每日 5 个挑战，自动跨天刷新 |
 | `SettingsManager.kt` | 应用设置持久化 |
 | `WelcomeController.kt` | Welcome Space 状态机 |
+| `RoomBaselineManager.kt` | 整洁基线扫描与乱放物品检测 |
+| `CleaningTaskManager.kt` | 清洁模式区域/污渍/工具配置 |
+| `ProfileManager.kt` | 健身档案：卡路里、肌肉群、经验值、历史记录 |
 | `TripoClient` 相关 | 见 `network/` |
 
 ### 2.4 网络层 (`app/src/main/java/com/roomhero/app/network/`)
@@ -90,7 +95,7 @@
 
 | 文件 | 职责 |
 |---|---|
-| `GameStateManager.kt` | 单例状态机：mode / phase / score / timeRemaining / targets |
+| `GameStateManager.kt` | 单例状态机：mode / phase / score / timeRemaining / targets / xpGained / baselineItemCount |
 
 ## 3. 数据流
 
@@ -152,7 +157,7 @@ PICO Spatial SDK 的 `SpatialView` 和 `WindowContainer` 生命周期与 Android
 
 ### 4.4 多窗口实现方式
 
-所有窗口通过 `WindowContainer(id = "...")` 在 `Main.kt` 中静态注册，`GameStage` 中通过 `context.openWindowContainer(id)` 打开。这种方式符合 PICO Spatial SDK 推荐的空间应用窗口模型。
+应用注册了 8 个独立 `WindowContainer`：HUD、Achievements、Help、Settings、Profile、FurnitureLibrary、DailyChallenges、Welcome，以及 3 个模式教程 Spatial Video 窗口。所有窗口在 `Main.kt` 中静态注册，`GameStage` 中通过 `context.openWindowContainer(id)` 打开。这种方式符合 PICO Spatial SDK 推荐的空间应用窗口模型，满足比赛「交互体验」多窗口硬性要求。
 
 ## 5. 二次开发指南
 
@@ -171,7 +176,7 @@ PICO Spatial SDK 的 `SpatialView` 和 `WindowContainer` 生命周期与 Android
 
 ### 5.3 替换教程视频
 
-将新的 MP4 文件放到 `app/src/main/res/raw/tutorial.mp4`，重新编译即可。
+将新的 MP4 文件放到 `app/src/main/res/raw/tutorial_clean.mp4`、`tutorial_organize.mp4`、`tutorial_furniture.mp4`，重新编译即可。通用帮助视频仍为 `tutorial.mp4`。
 
 ## 6. 运行与构建
 

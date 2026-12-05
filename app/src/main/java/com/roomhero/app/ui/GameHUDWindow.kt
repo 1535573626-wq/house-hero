@@ -29,6 +29,7 @@ import com.roomhero.app.manager.FurnitureManager
 import com.roomhero.app.manager.HandTrackingManager
 import com.roomhero.app.manager.PerformanceManager
 import com.roomhero.app.manager.RewardManager
+import com.roomhero.app.manager.RoomBaselineManager
 import com.roomhero.app.manager.SettingsManager
 import com.roomhero.app.model.CleaningTool
 import com.roomhero.app.model.CleaningZone
@@ -87,6 +88,9 @@ fun WindowContainerScope.GameHUDWindow() {
                 }
                 Button(onClick = { context.openWindowContainer("FurnitureLibrary") }) {
                     Text(text = "家具库", fontSize = 18.sp)
+                }
+                Button(onClick = { context.openWindowContainer("Profile") }) {
+                    Text(text = "健身档案", fontSize = 18.sp)
                 }
                 Button(onClick = { context.openWindowContainer("Settings") }) {
                     Text(text = "设置", fontSize = 18.sp)
@@ -249,6 +253,69 @@ private fun CleaningConfigPanel() {
 }
 
 @Composable
+private fun OrganizeConfigPanel() {
+    val hasBaseline = RoomBaselineManager.hasBaseline()
+    val baseline = if (hasBaseline) RoomBaselineManager.loadBaseline() else null
+    val itemCount = baseline?.items?.size ?: 0
+
+    Text(text = "整理模式设置", fontSize = 28.sp, color = AppTheme.organizePrimary)
+
+    if (hasBaseline) {
+        Text(
+            text = "✅ 已记录整洁基线（共 $itemCount 件物品）",
+            fontSize = 22.sp,
+        )
+        Text(
+            text = "开始后会自动对比当前房间，找出乱放物品。",
+            fontSize = 18.sp,
+        )
+        Button(
+            onClick = {
+                GameStateManager.confirmOrganizeConfig(
+                    totalTargets = RoomBaselineManager.detectMisplacedItems().size,
+                    baselineItemCount = itemCount,
+                )
+            },
+        ) {
+            Text(text = "开始整理", fontSize = 24.sp)
+        }
+        Button(
+            onClick = {
+                RoomBaselineManager.scanAndSaveBaseline()
+                val count = RoomBaselineManager.loadBaseline()?.items?.size ?: 0
+                GameStateManager.confirmOrganizeConfig(
+                    totalTargets = RoomBaselineManager.detectMisplacedItems().size,
+                    baselineItemCount = count,
+                )
+            },
+        ) {
+            Text(text = "重新扫描基线", fontSize = 22.sp)
+        }
+    } else {
+        Text(
+            text = "🆕 首次使用整理模式",
+            fontSize = 22.sp,
+        )
+        Text(
+            text = "请先整理房间到满意状态，再扫描作为后续对比的「整洁基线」。",
+            fontSize = 18.sp,
+        )
+        Button(
+            onClick = {
+                RoomBaselineManager.scanAndSaveBaseline()
+                val count = RoomBaselineManager.loadBaseline()?.items?.size ?: 0
+                GameStateManager.confirmOrganizeConfig(
+                    totalTargets = RoomBaselineManager.detectMisplacedItems().size,
+                    baselineItemCount = count,
+                )
+            },
+        ) {
+            Text(text = "扫描整洁基线并开始", fontSize = 24.sp)
+        }
+    }
+}
+
+@Composable
 private fun PhaseHeader(phase: GamePhase, color: Color) {
     val label = when (phase) {
         GamePhase.Config -> "配置中"
@@ -312,7 +379,7 @@ private fun OrganizeHUD(
     PhaseHeader(phase = gameState.phase, color = AppTheme.organizePrimary)
     when (gameState.phase) {
         GamePhase.Config -> {
-            Text(text = "请选择模式后开始", fontSize = 24.sp)
+            OrganizeConfigPanel()
         }
         GamePhase.Scanning -> {
             Text(text = "扫描桌面中，请注视桌面…", fontSize = 28.sp)

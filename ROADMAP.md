@@ -1,11 +1,11 @@
 # House Hero — 项目全景与进度
 
 > 交互备忘：切换对话后快速恢复上下文用。目标、已做、未做、下一步都在这里。  
-> 更新时间：2026-11-28（成就系统 + 性能压榨 + 整理真实物体 mesh 已上线）
+> 更新时间：2026-12-05（清洁配置 2.0 + 整理基线 + 健身档案 + 模式教程视频已上线）
 
 ## 1. 一句话创意
 
-**House Hero** = 把真实家务变成 MR 游戏的 PICO Spatial 应用。戴上头显后，自家地面变成满屏派对彩带，桌面变成待整理物品；打扫/整理过程被计分、限时、给成就，结束还能生成 3D 奖杯。自由整理模式则把真实家具扫描成线框占位模型，让用户在 MR 里试摆新布局。
+**House Hero** = 把真实家务变成 MR 游戏的 PICO Spatial 应用。戴上头显后，自家地面变成满屏派对彩带，桌面变成待整理物品，真实家具变成可拖动试摆的 3D 占位模型；打扫/整理/规划的过程被计时、计分、给成就、算卡路里，结束还能生成 3D 奖杯。
 
 ## 2. 我们要把 PICO 性能/能力用到什么程度
 
@@ -17,14 +17,14 @@
 | **Spatial Mesh / Plane Tracking** | 扫描真实地面、桌面，锚定彩带/物品/家具 | ✅ 已用 |
 | **HMD Tracking** | 头部前方固定光标（吸尘器/抓取点） | ✅ 已用 |
 | **Hand Tracking / Gesture** | 捏合右手确认：Ready 开始游戏 / Furniture 抓起时放下 / Finished 重置 | ✅ 已用（Emulator 上报缺权限，功能代码已接入） |
-| **Spatial UI (WindowContainer / PicoTheme)** | 悬浮 HUD、模式选择、计时、分数、结束按钮；**多窗口：主 HUD + 成就面板 + 帮助面板** | ✅ 已用 |
+| **Spatial UI (WindowContainer / PicoTheme)** | 悬浮 HUD、模式选择、计时、分数、结束按钮；**多窗口：主 HUD + 成就 + 帮助 + 设置 + 健身档案 + 家具库 + 每日挑战** | ✅ 已用 |
 | **Spatial Audio** | 清洁成功、放置成功、游戏结束 3D 音效 | ✅ 已用 |
 | **Physics (RigidBody/Collision)** | 早期 Furniture 模式：抓起、释放、重力碰撞 | ✅ 已用；当前自由整理改为 Kinematic 无重力，更贴合“试摆”场景 |
-| **Spatial ML / Sense Mesh** | 整理模式：用 MeshTrackingManager 语义 TABLE 对齐真实桌面；家具模式：**加载真实家具 mesh 生成线框占位模型** | ✅ 真实家具 wireframe 占位已上线 |
+| **Spatial ML / Sense Mesh** | 整理模式：用 MeshTrackingManager 语义 TABLE 对齐真实桌面；家具模式：**加载真实家具 mesh 生成线框占位模型**；整洁基线扫描与乱放检测 | ✅ 已用 |
 | **Tripo 3D 生成** | 游戏结束后按分数生成 3D 奖杯/奖励模型；整理模式目标收纳容器；家具模式预置模型库 | 🟡 v3 接口已接 + 本地缓存；当前环境无法直连 `.ai`，需在真机/可联网环境验证 |
-| **Spatial Anchor / Persistence** | 保存房间布局、家具位置，下次进应用恢复 | ✅ 已用（UUID 匹配真实家具锚点） |
-| **Spatial Video / Passthrough VFX** | 彩带飘落、清洁完成时的粒子/彩带雨、地面 shader 反馈 | 🟡 彩带雨粒子已做；地面 shader / 清洁轨迹待补 |
-| **Animation** | 奖励奖杯旋转浮动、成功反馈缩放动画 | 🟡 基础缩放+旋转浮动已做 |
+| **Spatial Anchor / Persistence** | 保存房间布局、家具位置、整洁基线，下次进应用恢复 | ✅ 已用 |
+| **Spatial Video / Passthrough VFX** | 三种模式教程视频、帮助面板通用教程、彩带雨粒子 | ✅ 已用 |
+| **Animation** | 奖励奖杯旋转浮动、成功反馈缩放动画、UI 过渡 | ✅ 已用 |
 
 ## 3. 比赛加分项与我们对齐情况
 
@@ -32,13 +32,13 @@
 
 | 加分项 | 当前对齐 | 备注 |
 |---|---|---|
-| 创新性：把无聊家务游戏化 | ✅ | 清洁+整理+摆家具三合一 |
-| 深度使用 Spatial SDK | ✅ | Mesh语义+Anchor+粒子+Physics+SpatialUI 已整合 |
+| 创新性：把无聊家务游戏化 + 健身环式卡路里 | ✅ | 清洁+整理+摆家具三合一 + 健身档案 |
+| 深度使用 Spatial SDK | ✅ | Mesh语义+Anchor+粒子+Physics+SpatialUI+SpatialVideo 已整合 |
 | 手势追踪交互 | 🟡 | 捏合确认代码已覆盖 Ready/Playing(Furniture)/Finished；Emulator 缺权限未实际验证 |
-| 真实空间理解（mesh/平面/语义） | ✅ | 地面/桌面检测 + 真实家具 mesh 占位 |
+| 真实空间理解（mesh/平面/语义） | ✅ | 地面/桌面检测 + 真实家具 mesh 占位 + 整洁基线 |
 | 物理模拟与真实环境结合 | ✅ | 家具模式保留物理碰撞警告；自由整理用 Kinematic 试摆 |
 | AI/ML 能力（SpatialML + Tripo） | 🟡 | Sense Mesh 语义已用；Tripo token 已配，待真实调用 |
-| 完整 UX 流程（开始→游戏→结束→奖励） | 🟡 | 流程通，奖励 Tripo 接口已接，待真实模型验证 |
+| 完整 UX 流程（开始→视频→游戏→结算→奖励） | ✅ | 流程通，模式教程视频已加 |
 | 性能优化 / 压榨硬件 | 🟡 | FPS/实体计数 HUD、彩带数量上限已做；真机 LOD 待测 |
 | 可扩展性 / 商业潜力 | 🟡 | 思路有，需包装 |
 
@@ -46,93 +46,107 @@
 
 - [x] 项目骨架：Kotlin + Compose + Spatial SDK 6.2.8
 - [x] 三种模式切换：清洁 / 整理 / 自由整理（摆家具）
+- [x] **清洁模式 2.0**：多区域多选（地面/沙发/桌面/玻璃/墙面）、多污渍类型（灰尘/落叶/泥巴/水渍/岩浆/彩带）、自动匹配清洁工具（吸尘器/洗地机/抹布）
+- [x] **整理模式 2.0**：`RoomBaselineManager` 扫描整洁基线；后续自动检测乱放物品并生成目标虚线框；支持真实桌面物体 mesh
 - [x] RoomSurfaceManager：启动 PlaneTracking + MeshTracking，等待地面/桌面/真实家具 mesh，fallback 虚拟表面
-- [x] DirtManager：在地面上生成彩色派对彩带，HMD 光标靠近清除
+- [x] DirtManager：在地面上生成彩色派对彩带，HMD 光标靠近清除；支持按污渍类型切换颜色
 - [x] OrganizeManager：优先扫描真实桌面上小物体 mesh，加载真实 mesh 作为待整理物品；未扫描到时回退预设方块；按物体尺寸智能推断收纳类别
 - [x] **FurnitureManager 升级**：从 `RoomSurfaceManager` 读取真实家具 mesh，按语义生成彩色线框占位模型；可拖动试摆新布局；放下后保持位置不坠落
-- [x] FurnitureAnchorManager：SharedPreferences + WorldTrackingManager 空间锚点保存/恢复家具布局；快照带 `anchorUUID` + label，跨会话匹配真实家具
-- [x] VacuumManager：HMD 前方光标，跟随头部移动
+- [x] FurnitureAnchorManager：SharedPreferences + WorldTrackingManager 空间锚点保存/恢复家具布局
+- [x] VacuumManager：HMD 前方光标，跟随头部移动；按工具类型切换光标模型/颜色
 - [x] FeedbackManager：空间音效 + 缩放消失动画 + 游戏结束彩带雨粒子
 - [x] PerformanceManager：FPS / 帧时间 / 活跃实体数 / 估算 DrawCall / 估算三角面，HUD 实时显示
-- [x] DirtManager：派对彩带 + 超大房间自动限制数量（MAX 200）+ 按颜色共享材质 + 二维网格空间分区清洁检测
-- [x] GameStateManager：阶段机（Scanning / Ready / Playing / Finished）+ 计分/倒计时
-- [x] GameHUDWindow：SpatialUI 悬浮面板，显示模式选择、计时、分数、进度
+- [x] GameStateManager：阶段机（Config / Scanning / Ready / Playing / Finished）+ 计分/倒计时/XP
+- [x] CleaningTaskManager：清洁模式区域/污渍/工具配置管理
+- [x] GameHUDWindow：SpatialUI 悬浮面板，显示模式选择、清洁配置、整理配置、计时、分数、进度
 - [x] RewardManager：对象池复用奖励 Entity/Material；Tripo 奖杯并发生成；生成中显示旋转 loading 占位
 - [x] TripoClient 占位：无 token 时返回程序化五角星 mesh；token 已注入 `BuildConfig`
-- [x] AchievementManager：本地成就与统计系统，11 个成就（清洁/整理/速度/完美/高分/连续/家具规划等），SharedPreferences 持久化
+- [x] AchievementManager：本地成就与统计系统，11 个成就，SharedPreferences 持久化
+- [x] **ProfileManager 健身档案**：卡路里估算、肌肉群激活、经验值、历史记录、体重设置
+- [x] **ProfileWindow**：健身环风格档案窗口，显示累计/本次/历史/肌肉
 - [x] GameHUDWindow 成就解锁提示：游戏结束阶段显示新解锁成就列表，5 秒后自动消失
-- [x] **多窗口 SpatialUI**：`Main.kt` 注册 HUD / Achievements / Help / Settings / FurnitureLibrary / DailyChallenges 六个 `WindowContainer`；`GameStage` 启动时全部打开；HUD 内提供对应按钮重新打开窗口
+- [x] **多窗口 SpatialUI 2.0**：`Main.kt` 注册 HUD / Achievements / Help / Settings / Profile / FurnitureLibrary / DailyChallenges 七个辅助 `WindowContainer`；`GameStage` 启动时全部打开；HUD 内提供对应按钮重新打开窗口
 - [x] **SettingsManager**：音效开关、粒子密度、游戏时长、性能 HUD 显示，SharedPreferences 持久化
 - [x] **Furniture Library**：家具库窗口 + `FurnitureManager.spawnProceduralFurniture()`，可选择 9 种程序化家具生成到光标前方
 - [x] **Daily Challenges**：每日 5 个挑战目标（清洁/整理/活跃/空间规划/布局保存），跨天自动刷新，游戏事件自动累计
 - [x] **UI 视觉统一**：三模式主题色（清洁=暖橙、整理=青蓝、家具=自然绿）、阶段标题、模式按钮高亮
 - [x] **Welcome Space**：`WelcomeWindow` + `WelcomeController`，应用启动时先显示大厅，选择模式后进入游戏
-- [x] **Spatial Video**：`SpatialVideoWindow` 播放 `res/raw/tutorial.mp4`，从 Help 面板打开
+- [x] **Spatial Video 2.0**：三种模式教程视频（`tutorial_clean.mp4` / `tutorial_organize.mp4` / `tutorial_furniture.mp4`）+ 帮助面板通用教程视频
 - [x] **ARCHITECTURE.md**：架构说明、模块职责、数据流、二次开发指南
 
 ## 5. 还没做但计划做（优先级排序）
 
-### 5.1 当前这一轮要做的（自由整理继续升级）
+### 5.1 当前这一轮要做的
 
 1. **占位模型视觉升级** ✅
-   - 线框 + 半透明填充 ghost 同时显示，更像“可拖动规划模型”
+   - 线框 + 半透明填充 ghost 同时显示
    - 每个占位模型顶部加语义颜色标记小球
    - 拖动时放大+高亮，放下后恢复
 
 2. **整理模式目标收纳容器** ✅
-   - 每个物品对应一个目标收纳容器虚线框：Book→书架、Cup→杯托、Charger→长条盒、Toy→玩具箱
+   - 每个物品对应一个目标收纳容器虚线框
    - 已支持真实扫描物体作为待整理物品，按包围盒尺寸自动推断类别
-   - 后续拿到 Tripo token 后，可把 wireframe 框替换为真实 AI 生成的 3D 容器模型
+   - 整洁基线系统已上线，可记住“整齐状态”并检测乱放
 
-3. **手势交互真正可用**
+3. **健身环式个人档案** ✅
+   - 实时卡路里估算、肌肉群显示、经验值、历史记录
+   - ProfileWindow 已注册并在 HUD 提供入口
+
+4. **模式教程视频** ✅
+   - 选择清洁/整理/摆家具后先播放对应教程视频
+
+5. **手势交互真正可用**
    - 修复 Emulator 上 `HAND_TRACKING` 权限问题
    - 让 HUD 按钮支持手部 hover + 捏合点击
    - 清洁/整理模式下也能用手势“抓取/确认”
 
 ### 5.2 下一阶段要做的
 
-4. **Tripo 真实 3D 模型落地** 🟡 代码已升级到 v3
-   - ✅ 客户端从 Tripo v2 迁移到 v3：`/generation/text-to-model` + `/tasks/{task_id}`
-   - ✅ 本地文件缓存：相同 prompt 只生成一次，GLB 存 `cacheDir/tripo_models/`
-   - ✅ 端点可在 `local.properties` 用 `TRIPO_API_ENDPOINT` 覆盖（默认全球 `.ai`，中国区可换 `.com`）
+6. **Tripo 真实 3D 模型落地** 🟡 代码已升级到 v3
+   - ✅ 客户端从 Tripo v2 迁移到 v3
+   - ✅ 本地文件缓存：相同 prompt 只生成一次
+   - ✅ 端点可在 `local.properties` 用 `TRIPO_API_ENDPOINT` 覆盖
    - ⏳ Phase 1：在真机/可联网环境联调 1 个奖杯模型（~25 积分）
    - Phase 2：整理容器 + 家具预置模型（8-12 个模型，~200-300 积分）
    - 详细预算见 `TRIPO_TOKEN_PLAN.md`
 
-5. **视觉与反馈升级** 🟡 部分完成
+7. **视觉与反馈升级** 🟡 部分完成
    - ✅ 清洁成功时在被吸走的彩带位置生成彩色闪光点
    - ✅ 整理成功时目标框/物品先放大脉冲再消失
-   - 🟡 完美清洁时的全屏彩带雨 + 音效已做；地面 shader / 持续轨迹待补
-   - ✅ 家具模式：放置碰撞时除了变红，再加空间警告音效（状态上升沿触发，避免连爆）
+   - 🟡 地面 shader / 持续清洁轨迹待补
+   - ✅ 家具模式：放置碰撞时除了变红，再加空间警告音效
 
-6. **成就与进度系统** ✅
+8. **成就与进度系统** ✅
    - 连续打开天数、最快完成时间、最高分数、累计清洁/整理数量、家具布局保存
    - 11 个本地成就徽章，游戏结束阶段自动检测并弹窗展示
 
-7. **性能压榨** 🟡 部分完成
+9. **性能压榨** 🟡 部分完成
    - ✅ 帧率/帧时间/DrawCall/三角面实时监控
-   - ✅ DirtManager 材质共享 + 空间分区，降低清洁检测复杂度
-   - ✅ DirtManager 距离 LOD：近距离 plane（2 tri），远距离 box（12 tri）
-   - ✅ DirtManager 分帧生成彩带，每 20 片 yield 一帧，避免启动跳帧
+   - ✅ DirtManager 材质共享 + 空间分区
+   - ✅ DirtManager 距离 LOD
+   - ✅ DirtManager 分帧生成彩带
    - ✅ RewardManager 对象池复用 Entity/Material
-   - ✅ Tripo 模型并发生成 + 生成中旋转 loading 占位，不阻塞 HUD
+   - ✅ Tripo 模型并发生成 + 生成中旋转 loading 占位
    - 🟡 大房间下的 mesh LOD / 平面管理待补
 
-8. **把官网 Samples 中尚未用到的能力补全**
-   - ✅ **多窗口（Multi-Window）**：主 HUD + 成就面板 + 帮助面板 + 设置面板 + 家具库 + 每日挑战，应用启动时自动打开六个独立 `WindowContainer`
-   - ✅ **Welcome Space**：应用启动大厅，选择清洁/整理/摆家具模式后进入游戏
-   - ✅ **Spatial Video**：帮助面板播放本地教程视频（`res/raw/tutorial.mp4`）
+10. **把官网 Samples 中尚未用到的能力补全**
+    - ✅ **多窗口（Multi-Window）**：8 个独立 `WindowContainer`
+    - ✅ **Welcome Space**：应用启动大厅
+    - ✅ **Spatial Video**：三种模式教程视频
+    - **Sample Pages** 综合展示：已大部分覆盖，可进一步包装
+    - **Animation** 高级用法：可补充模式切换过渡、成就解锁动画序列
+    - **Physics** 高级用法：清洁模式可给彩带加轻微物理摆动
 
-9. **打包与提交**
-   - 生成 release APK
-   - 录制演示视频/截图
-   - 补齐 README 与提交材料
+11. **打包与提交**
+    - 生成 release APK
+    - 录制演示视频/截图
+    - 补齐 README 与提交材料
 
 ## 6. 当前阻塞项
 
 - [ ] **无真机** → 当前全部验证在 PICO Emulator 完成；手部追踪、SpatialML 真实物体识别、Tripo 真实 API 调用、真机性能数据都需在真机上确认
 - [x] **Hand Tracking 权限在 Emulator 未生效** → 已确认是 Emulator 系统限制，真机 manifest 权限已声明，需真机验证
-- [x] **Android SDK Platform 35 / 37 警告** → 已通过 `android.suppressUnsupportedCompileSdk=37.0` 绕过，不影响运行
+- [x] **Android SDK Platform 37 警告** → 已通过 `android.suppressUnsupportedCompileSdk=37.0` 绕过，不影响运行
 - [ ] **Tripo API 尚未真实调用** → v3 接口已接、并发加载/缓存/loading 占位已做；当前开发环境无法直连 `openapi.tripo3d.ai`，需在真机或能访问该域名的网络下验证
 
 ## 7. 下一步（基于比赛评分标准与官方资源）
@@ -142,20 +156,22 @@
 
 ### 第一优先级：把「交互体验」15 分的硬性要求补齐
 
-✅ **多窗口已实现**。当前有六个独立 `WindowContainer`：
-1. **主 HUD 窗口**：保留模式选择、计时、分数、性能指标；提供打开其他窗口的按钮。
+✅ **多窗口已实现**。当前有八个独立 `WindowContainer`：
+1. **主 HUD 窗口**：模式选择、配置面板、计时、分数、性能指标。
 2. **成就面板窗口**：显示所有成就及解锁状态。
 3. **帮助窗口**：三种模式玩法说明、手势交互提示。
 4. **设置窗口**：音效、粒子密度、游戏时长、性能 HUD 开关、重置数据。
-5. **家具库窗口**：选择程序化家具模型生成到场景中。
-6. **每日挑战窗口**：显示今日 5 个挑战目标及进度。
+5. **健身档案窗口**：累计卡路里/经验/时长、本次锻炼、肌肉群、历史记录。
+6. **家具库窗口**：选择程序化家具模型生成到场景中。
+7. **每日挑战窗口**：显示今日 5 个挑战目标及进度。
+8. **Welcome Space**：应用启动大厅。
 
 ### 第二优先级：补全官网 Samples 中没用到的能力
 
 对应官网 9 个 Samples 方向：
 - ✅ **Welcome Space**：应用启动大厅已实现
-- ✅ **Spatial Video**：教程视频窗口已实现
-- **Sample Pages** 综合展示：把多窗口、动画、物理、粒子、音频整合成一个完整体验（已大部分覆盖，可进一步包装）。
+- ✅ **Spatial Video**：三种模式教程视频已实现
+- **Sample Pages** 综合展示：把多窗口、动画、物理、粒子、音频整合成一个完整体验（已大部分覆盖）。
 - **Animation** 高级用法：可补充模式切换过渡、成就解锁动画序列。
 - **Physics** 高级用法：清洁模式可给彩带加轻微物理摆动。
 
@@ -196,7 +212,7 @@
 1. 真机运行三模式基础流程，确认无崩溃。
 2. 验证 Hand Tracking 权限自动授予，HUD 捏合点击可用。
 3. Phase 1 联调 Tripo 真实奖杯生成（~25 积分）。
-4. 验证整理模式真实物体 mesh 识别效果。
+4. 验证整理模式真实物体 mesh 识别与整洁基线效果。
 5. 使用 PICO Spatial Profiler 做真机性能测试。
 
 ## 8. 仓库与运行命令

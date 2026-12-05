@@ -26,7 +26,9 @@ import com.roomhero.app.manager.FurnitureManager
 import com.roomhero.app.manager.HandTrackingManager
 import com.roomhero.app.manager.OrganizeManager
 import com.roomhero.app.manager.PerformanceManager
+import com.roomhero.app.manager.ProfileManager
 import com.roomhero.app.manager.RewardManager
+import com.roomhero.app.manager.RoomBaselineManager
 import com.roomhero.app.manager.RoomSurfaceManager
 import com.roomhero.app.manager.VacuumManager
 import com.roomhero.app.viewmodel.AppMode
@@ -59,6 +61,7 @@ fun GameStage() {
                 context.openWindowContainer("Achievements")
                 context.openWindowContainer("Help")
                 context.openWindowContainer("Settings")
+                context.openWindowContainer("Profile")
                 context.openWindowContainer("FurnitureLibrary")
                 context.openWindowContainer("DailyChallenges")
             }
@@ -150,6 +153,11 @@ private fun CleanModeStage() {
             HandTrackingManager.start()
             VacuumManager.start(config.selectedTool)
             DirtManager.spawnWithConfig(surface, config)
+            ProfileManager.startSession(
+                mode = AppMode.Clean,
+                tool = config.selectedTool,
+                stain = config.tasks.firstOrNull()?.stainType,
+            )
             GameStateManager.setReady(DirtManager.totalCount())
 
             coroutineScope {
@@ -161,6 +169,7 @@ private fun CleanModeStage() {
                             val cleaned = DirtManager.cleanAt(vacuumPos, radius = 0.25f)
                             if (cleaned > 0) {
                                 GameStateManager.addScore(cleaned)
+                                ProfileManager.addActivityCalories(cleaned, AppMode.Clean)
                                 if (DirtManager.remainingCount() == 0) {
                                     GameStateManager.finishGame()
                                 }
@@ -176,6 +185,11 @@ private fun CleanModeStage() {
                         if (previous.isPlaying && previous.timeRemaining > 0) {
                             delay(1000)
                             GameStateManager.tick()
+                            ProfileManager.tickCalories(
+                                mode = AppMode.Clean,
+                                tool = config.selectedTool,
+                                stain = config.tasks.firstOrNull()?.stainType,
+                            )
                             val current = GameStateManager.gameState.value
                             if (!previous.isFinished && current.isFinished) {
                                 FeedbackManager.playFinish(VacuumManager.currentPosition)
@@ -186,6 +200,13 @@ private fun CleanModeStage() {
                                     floorY = surface.floorY,
                                 )
                                 val elapsed = defaultGameDuration - current.timeRemaining
+                                ProfileManager.finishSession(
+                                    mode = AppMode.Clean,
+                                    score = current.score,
+                                    progressPercent = current.progressPercent,
+                                    elapsedSeconds = elapsed,
+                                    xpGained = current.xpGained,
+                                )
                                 AchievementManager.onGameFinished(
                                     mode = AppMode.Clean,
                                     score = current.score,
@@ -226,10 +247,30 @@ private fun OrganizeModeStage() {
             content.addEntity(VacuumManager.root)
             content.addEntity(RewardManager.root)
 
+            // 1. 配置阶段：等待用户在 HUD 选择扫描基线或直接开始
+            GameStateManager.enterConfig()
+            while (GameStateManager.gameState.value.phase == GamePhase.Config) {
+                delay(100)
+            }
+
+            // 2. 如果没有整洁基线，先扫描并保存
+            val baseline = RoomBaselineManager.loadBaseline()
+            if (baseline == null) {
+                RoomBaselineManager.scanAndSaveBaseline()
+            }
+
+            // 3. 检测乱放物品并生成整理任务
             val surface = RoomSurfaceManager.awaitTable(timeoutMillis = 5000L)
-            OrganizeManager.spawnItems(surface)
+            val misplaced = RoomBaselineManager.detectMisplacedItems()
+            if (misplaced.isNotEmpty()) {
+                OrganizeManager.spawnFromBaseline(misplaced)
+            } else {
+                OrganizeManager.spawnItems(surface)
+            }
+
             HandTrackingManager.start()
             VacuumManager.start()
+            ProfileManager.startSession(mode = AppMode.Organize)
             GameStateManager.setReady(OrganizeManager.totalCount())
 
             coroutineScope {
@@ -241,6 +282,8 @@ private fun OrganizeModeStage() {
                             val organized = OrganizeManager.checkPlacement(cursorPos)
                             if (organized > 0) {
                                 GameStateManager.addScore(organized)
+                                GameStateManager.addXp(organized * 15)
+                                ProfileManager.addActivityCalories(organized, AppMode.Organize)
                                 if (OrganizeManager.remainingCount() == 0) {
                                     GameStateManager.finishGame()
                                 }
@@ -256,6 +299,7 @@ private fun OrganizeModeStage() {
                         if (previous.isPlaying && previous.timeRemaining > 0) {
                             delay(1000)
                             GameStateManager.tick()
+                            ProfileManager.tickCalories(mode = AppMode.Organize)
                             val current = GameStateManager.gameState.value
                             if (!previous.isFinished && current.isFinished) {
                                 FeedbackManager.playFinish(VacuumManager.currentPosition)
@@ -266,6 +310,13 @@ private fun OrganizeModeStage() {
                                     floorY = surface.position.y,
                                 )
                                 val elapsed = defaultGameDuration - current.timeRemaining
+                                ProfileManager.finishSession(
+                                    mode = AppMode.Organize,
+                                    score = current.score,
+                                    progressPercent = current.progressPercent,
+                                    elapsedSeconds = elapsed,
+                                    xpGained = current.xpGained,
+                                )
                                 AchievementManager.onGameFinished(
                                     mode = AppMode.Organize,
                                     score = current.score,
@@ -312,6 +363,7 @@ private fun FurnitureModeStage() {
             FurnitureManager.spawnFurniture(surface, savedLayout)
             HandTrackingManager.start()
             VacuumManager.start()
+            ProfileManager.startSession(mode = AppMode.Furniture)
             GameStateManager.setReady(0)
 
             coroutineScope {
@@ -332,6 +384,7 @@ private fun FurnitureModeStage() {
                         if (previous.isPlaying && previous.timeRemaining > 0) {
                             delay(1000)
                             GameStateManager.tick()
+                            ProfileManager.tickCalories(mode = AppMode.Furniture)
                             val current = GameStateManager.gameState.value
                             if (!previous.isFinished && current.isFinished) {
                                 FeedbackManager.playFinish(VacuumManager.currentPosition)
@@ -339,6 +392,14 @@ private fun FurnitureModeStage() {
                                 AchievementManager.onFurnitureLayoutSaved()
                                 ChallengeManager.onLayoutSaved()
                                 ChallengeManager.onGameFinished(AppMode.Furniture)
+                                val elapsed = defaultGameDuration - current.timeRemaining
+                                ProfileManager.finishSession(
+                                    mode = AppMode.Furniture,
+                                    score = current.score,
+                                    progressPercent = current.progressPercent,
+                                    elapsedSeconds = elapsed,
+                                    xpGained = current.xpGained,
+                                )
                                 RewardManager.prepare(
                                     score = current.score,
                                     progress = current.progressPercent,

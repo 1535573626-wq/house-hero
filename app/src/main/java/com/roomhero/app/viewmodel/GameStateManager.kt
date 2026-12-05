@@ -50,6 +50,8 @@ data class GameState(
     val totalTargets: Int = 0,
     val completedTargets: Int = 0,
     val cleaningConfig: CleaningConfig = CleaningConfig(),
+    val xpGained: Int = 0,
+    val baselineItemCount: Int = 0,
 ) {
     val isPlaying: Boolean get() = phase == GamePhase.Playing
     val isFinished: Boolean get() = phase == GamePhase.Finished
@@ -85,6 +87,7 @@ object GameStateManager {
                 score = 0,
                 totalTargets = totalTargets,
                 completedTargets = 0,
+                xpGained = 0,
             )
         }
     }
@@ -112,7 +115,34 @@ object GameStateManager {
                 score = 0,
                 totalTargets = totalTargets,
                 completedTargets = 0,
+                xpGained = 0,
             )
+        }
+    }
+
+    /**
+     * 整理模式确认配置（扫描基线或使用已有基线）后进入 Ready。
+     */
+    fun confirmOrganizeConfig(totalTargets: Int, baselineItemCount: Int = 0) {
+        _gameState.update { current ->
+            current.copy(
+                phase = GamePhase.Ready,
+                timeRemaining = defaultGameDuration,
+                score = 0,
+                totalTargets = totalTargets,
+                completedTargets = 0,
+                xpGained = 0,
+                baselineItemCount = baselineItemCount,
+            )
+        }
+    }
+
+    /**
+     * 增加本次会话经验值。
+     */
+    fun addXp(amount: Int) {
+        _gameState.update { current ->
+            current.copy(xpGained = current.xpGained + amount)
         }
     }
 

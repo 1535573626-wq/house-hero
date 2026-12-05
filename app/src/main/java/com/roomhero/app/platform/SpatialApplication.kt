@@ -7,6 +7,8 @@ import com.roomhero.app.manager.AchievementManager
 import com.roomhero.app.manager.ChallengeManager
 import com.roomhero.app.manager.FeedbackManager
 import com.roomhero.app.manager.FurnitureAnchorManager
+import com.roomhero.app.manager.ProfileManager
+import com.roomhero.app.manager.RoomBaselineManager
 import com.roomhero.app.manager.SettingsManager
 import com.roomhero.app.network.TripoClient
 
@@ -17,6 +19,8 @@ class SpatialApplication : Application() {
         FurnitureAnchorManager.init(this)
         TripoClient.init(this)
         SettingsManager.init(this)
+        ProfileManager.init(this)
+        RoomBaselineManager.init(this)
         AchievementManager.init(this)
         AchievementManager.onAppOpened()
         ChallengeManager.init(this)
