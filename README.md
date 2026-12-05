@@ -12,7 +12,7 @@
 | 模式 | 玩法 | 真实空间交互 |
 |---|---|---|
 | **清洁模式** | 多选区域（地面/沙发/桌面/玻璃/墙面），每个区域可独立设置污渍类型（灰尘/落叶/泥巴/水渍/岩浆/彩带），系统按区域自动匹配吸尘器/洗地机/抹布，光标移动时自动切换工具 | 真实地面/沙发/桌面/玻璃/墙面平面；不同污渍使用不同 mesh/颜色；LOD；空间音效；成功粒子 |
-| **整理模式** | 先扫描“整洁基线”，之后自动识别乱放物品并拖回原位；衣服类物品引导至衣柜 | 真实桌面 mesh / 真实物体 mesh 识别 / 智能分类标签 / 目标虚线框 / 导航指引线 |
+| **整理模式** | 先扫描“整洁基线”，之后自动识别乱放物品并拖回原位；衣服类物品生成衣柜光柱与动态导航线 | 真实桌面 mesh / 真实物体 mesh 识别 / 智能分类标签 / 目标虚线框 / 导航指引线 / 衣柜信标 |
 | **摆家具** | 抓起家具占位模型试摆新布局 | 真实家具 mesh / 线框 ghost / 碰撞警告 / 布局持久化 |
 
 ## 已集成的 PICO Spatial SDK 能力
@@ -34,17 +34,20 @@
 | **Animation** | 奖励旋转浮动、成功缩放脉冲、UI 过渡动画 | ✅ 已用 |
 | **Particle Component** | 游戏结束彩带雨、成功闪光点 | ✅ 已用 |
 | **Spatial Anchor** | 家具布局持久化 | ✅ 已用 |
-| **Tripo 3D 生成** | 游戏结束后 AI 生成 3D 奖励模型；污渍/工具/收纳容器分类目录与 assets 预置管道已就绪（v3 API，本地缓存，并发加载） | ✅ 已接待验证 |
-| **多窗口（Multi-Window）** | 主 HUD + 6 个辅助窗口，满足评分硬性要求 | ✅ 已用 |
+| **Tripo 3D 生成** | 游戏结束后 AI 生成 3D 奖励模型；污渍/工具/收纳容器分类目录与 assets 预置管道已就绪（v3 API，本地缓存，并发加载）；当前环境无法直连 Tripo 时自动降级为程序化复合奖杯/奖牌 | ✅ 已接入，待真机/联网验证 |
+| **多窗口（Multi-Window）** | Welcome Space + 主 HUD + 6 个辅助窗口（成就/帮助/设置/档案/家具库/挑战），满足评分硬性要求 | ✅ 已用 |
 
 ## 新功能亮点（2.0）
 
 - **清洁配置面板 2.0**：每个清洁区域可独立选择污渍类型；系统根据区域+污渍自动分配工具（地面/沙发→吸尘器/洗地机，桌面/玻璃/墙面→抹布）；游戏中光标移动到不同区域会自动切换工具。
-- **多表面污渍生成**：根据所选区域在真实地面/桌面/沙发/玻璃/墙面上生成对应污渍，每种污渍拥有独立 mesh 与颜色。
+- **多表面污渍生成**：根据所选区域在真实地面/桌面/沙发/玻璃/墙面上生成对应污渍，每种污渍拥有独立 mesh 与颜色；彩带为默认派对主题。
+- **程序化奖励兜底**：当 Tripo API 不可用时，自动生成复合 3D 奖杯/金牌/铜牌/彩带堆，确保结算阶段始终有奖励从天而降。
 - **Tripo assets 管道**：`TripoModelCatalog` 统一管理团队可生成的 20 类模型；运行时优先加载 `assets/tripo/` 预置 GLB，未找到再走 API。
 - **整理基线系统**：首次整理时扫描房间“整洁状态”作为基线；后续自动对比当前 mesh，识别乱放物品并显示应放回的虚线框。
 - **健身环式档案**：根据模式、工具、污渍、时长估算卡路里；实时显示激活的肌肉群（手臂/肩膀/背部/核心/腿部）；累计经验值、历史记录、体重设置。
 - **模式教程视频**：选择模式后先播放专属教程视频（清洁/整理/摆家具），降低学习成本。
+- **健身环式结算页**：三模式结束后统一展示 `WorkoutSummaryCard`，包含得分、完成率、卡路里、耗时、XP、激活肌肉群。
+- **整理模式衣柜导航**：衣服类物品被拿起时，实时生成一条指向衣柜的动态导航线，并在衣柜位置显示垂直光柱信标。
 - **大厅健身速览**：Welcome Space 直接展示累计卡路里/经验/时长/锻炼次数，像健身环一样激励用户。
 
 ## 性能优化亮点
@@ -89,7 +92,8 @@ app/src/main/java/com/roomhero/app/
 │                      #  FurnitureAnchorManager / FeedbackManager /
 │                      #  RewardManager / PerformanceManager / AchievementManager /
 │                      #  SettingsManager / ChallengeManager / WelcomeController /
-│                      #  RoomBaselineManager / CleaningTaskManager / ProfileManager
+│                      #  RoomBaselineManager / CleaningTaskManager / ProfileManager /
+│                      #  ProceduralRewards
 ├── ui/                # GameHUDWindow / WelcomeWindow / AchievementWindow /
 │                      #  DailyChallengesWindow / FurnitureLibraryWindow /
 │                      #  SettingsWindow / HelpWindow / SpatialVideoWindow /
