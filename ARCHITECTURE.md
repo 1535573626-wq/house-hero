@@ -60,7 +60,7 @@
 | 文件 | 职责 |
 |---|---|
 | `RoomSurfaceManager.kt` | 启动 PlaneTracking / MeshTracking，提供地面/桌面/家具 mesh |
-| `DirtManager.kt` | 清洁模式：在地面上生成派对彩带，检测光标附近清洁 |
+| `DirtManager.kt` | 清洁模式：在地面/桌面/沙发/玻璃/墙面生成多种污渍，检测光标附近清洁 |
 | `OrganizeManager.kt` | 整理模式：在桌面上生成待整理物品与目标收纳框 |
 | `FurnitureManager.kt` | 摆家具模式：扫描真实家具生成线框占位模型；家具库程序化模型生成 |
 | `FurnitureAnchorManager.kt` | 家具布局持久化：SharedPreferences + WorldAnchor |
@@ -120,7 +120,7 @@ SpatialView(update = { _, _ -> ... }, initial = { content, _ -> ... })
     update 每帧：processHandClick() + FeedbackManager.updateAnimations()
     initial：
         1. RoomSurfaceManager.awaitFloor() 等待地面
-        2. DirtManager.spawnDirtGrid(surface, ...)
+        2. DirtManager.spawnWithConfig(surface, config, ...)
         3. GameStateManager.setReady(totalCount)
         4. 启动两个协程：
            - 每 50ms 检测吸尘器光标附近彩带并计分

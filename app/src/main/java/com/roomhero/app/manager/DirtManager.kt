@@ -8,102 +8,127 @@ import com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.EulerAngles
 import com.pico.spatial.core.math.Quat
+import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
+import com.pico.spatial.sense.base.SemanticLabelType
 import com.roomhero.app.model.CleaningConfig
+import com.roomhero.app.model.CleaningTool
 import com.roomhero.app.model.CleaningZone
 import com.roomhero.app.model.StainType
 import kotlin.random.Random
 import kotlinx.coroutines.yield
 
+private const val MAX_STAIN_PIECES = 220
+private const val GRID_CELL_SIZE = 0.35f
+private const val CLEAN_RADIUS = 0.18f
+private const val LOD_DISTANCE = 1.5f
+
+// 各污渍基础尺寸
 private const val CONFETTI_WIDTH = 0.26f
 private const val CONFETTI_DEPTH = 0.08f
 private const val CONFETTI_SPACING = 0.06f
 private const val CONFETTI_HEIGHT_OFFSET = 0.008f
-private const val MAX_DIRT_PIECES = 200
 
-// 空间分区单元大小：约 2 倍清洁半径，保证相邻网格覆盖全部可能命中范围
-private const val GRID_CELL_SIZE = 0.35f
-private const val CLEAN_RADIUS = 0.18f
+private const val LEAF_WIDTH = 0.14f
+private const val LEAF_DEPTH = 0.08f
 
-// LOD：距离 HMD 超过此值的彩带用低模 box，减少远距离三角面
-private const val LOD_DISTANCE = 1.5f
+private const val MUD_SIZE = 0.10f
+private const val WATER_RADIUS = 0.12f
+private const val MAGMA_SIZE = 0.09f
+private const val DUST_SIZE = 0.06f
 
 /**
- * 单张彩带记录。
+ * 单个污渍记录。
  *
  * @param entity 渲染实体
- * @param worldPos 世界坐标（用于距离检测，避免父节点旋转后本地坐标误判）
+ * @param worldPos 世界坐标
  * @param gridKey 空间分区网格键
+ * @param use3dDistance 是否使用 3D 距离检测（墙面/玻璃等垂直表面用 true）
  */
-private data class ConfettiPiece(
+private data class StainPiece(
     val entity: Entity,
     val worldPos: Vector3,
     val gridKey: Pair<Int, Int>,
+    val use3dDistance: Boolean = false,
 )
 
 /**
- * 管理地面上的彩带纸屑。
+ * 污渍生成表面。
  *
- * 彩带会锚定到 [FloorSurface]：若检测到真实地面则贴合真实地面，
- * 否则使用 fallback 虚拟地面，保证 Emulator 与无 Spatial Data 场景也能运行。
+ * 复用 [FloorSurface] 结构，但可表示地面、桌面、墙面、沙发、玻璃等任意平面。
+ */
+private data class StainSurface(
+    val position: Vector3,
+    val rotation: Quat,
+    val bounds: Vector2,
+    val isVertical: Boolean = false,
+    val zone: CleaningZone = CleaningZone.FLOOR,
+)
+
+/**
+ * 管理各区域、各类型污渍的生成与清洁。
  *
- * 性能优化：
- * - 按颜色缓存 [PhysicallyBasedMaterial]，同颜色彩带共享材质，减少 GPU 状态切换
- * - 使用二维网格空间分区，清洁检测从 O(n) 降到接近 O(1)
- * - 距离比较使用平方，避免每帧开方
+ * 支持：
+ * - 多区域：地面/桌面/沙发/玻璃/墙面
+ * - 多污渍：彩带/落叶/泥巴/水渍/岩浆/灰尘
+ * - 不同工具匹配（吸尘/洗地/抹布）
+ * - 按颜色/类型缓存材质，共享减少 DrawCall
+ * - 二维网格空间分区，清洁检测接近 O(1)
  */
 object DirtManager {
     val root: Entity = Entity()
 
-    private val confettiPieces = mutableListOf<ConfettiPiece>()
-    private val confettiGrid = mutableMapOf<Pair<Int, Int>, MutableList<ConfettiPiece>>()
-    private var floorEntity: Entity? = null
+    private val stainPieces = mutableListOf<StainPiece>()
+    private val stainGrid = mutableMapOf<Pair<Int, Int>, MutableList<StainPiece>>()
+    private val surfaceParents = mutableListOf<Entity>()
 
     private val partyColors = listOf(
-        Color4(1.00f, 0.20f, 0.20f, 0.90f), // 红
-        Color4(1.00f, 0.75f, 0.10f, 0.90f), // 金
-        Color4(0.15f, 0.55f, 1.00f, 0.90f), // 蓝
-        Color4(0.20f, 0.85f, 0.30f, 0.90f), // 绿
-        Color4(0.80f, 0.20f, 1.00f, 0.90f), // 紫
-        Color4(1.00f, 0.50f, 0.10f, 0.90f), // 橙
-        Color4(1.00f, 0.35f, 0.70f, 0.90f), // 粉
-        Color4(0.10f, 0.90f, 1.00f, 0.90f), // 青
+        Color4(1.00f, 0.20f, 0.20f, 0.90f),
+        Color4(1.00f, 0.75f, 0.10f, 0.90f),
+        Color4(0.15f, 0.55f, 1.00f, 0.90f),
+        Color4(0.20f, 0.85f, 0.30f, 0.90f),
+        Color4(0.80f, 0.20f, 1.00f, 0.90f),
+        Color4(1.00f, 0.50f, 0.10f, 0.90f),
+        Color4(1.00f, 0.35f, 0.70f, 0.90f),
+        Color4(0.10f, 0.90f, 1.00f, 0.90f),
     )
 
-    /** 不同污渍类型的主色调。 */
-    private val stainColors = mapOf(
-        StainType.DUST to Color4(0.70f, 0.68f, 0.62f, 0.80f),
-        StainType.LEAVES to Color4(0.60f, 0.35f, 0.15f, 0.90f),
-        StainType.MUD to Color4(0.35f, 0.25f, 0.18f, 0.92f),
-        StainType.WATER to Color4(0.30f, 0.50f, 0.75f, 0.70f),
-        StainType.MAGMA to Color4(1.00f, 0.25f, 0.05f, 0.95f),
-        StainType.CONFETTI to null, // 使用 partyColors
+    private val stainBaseColors = mapOf(
+        StainType.DUST to Color4(0.72f, 0.70f, 0.65f, 0.75f),
+        StainType.LEAVES to Color4(0.55f, 0.32f, 0.12f, 0.90f),
+        StainType.MUD to Color4(0.32f, 0.22f, 0.15f, 0.92f),
+        StainType.WATER to Color4(0.25f, 0.45f, 0.70f, 0.55f),
+        StainType.MAGMA to Color4(1.00f, 0.22f, 0.04f, 0.95f),
+        StainType.CONFETTI to null,
     )
 
-    /** 近景高质量彩带 mesh：plane，仅 2 个三角形。 */
-    private val planeMesh by lazy {
-        MeshResource.createPlane(CONFETTI_WIDTH, CONFETTI_DEPTH, 0f)
-            ?: MeshResource.createBox(Vector3(CONFETTI_WIDTH, 0.004f, CONFETTI_DEPTH), 0f)
-    }
+    /** 缓存每种污渍类型的材质，避免重复创建。 */
+    private val stainMaterials = mutableMapOf<StainType, PhysicallyBasedMaterial>()
 
-    /** 远景低模彩带 mesh：box，12 个三角形，距离远时看不出细节差异。 */
-    private val boxMesh by lazy {
-        MeshResource.createBox(Vector3(CONFETTI_WIDTH, 0.004f, CONFETTI_DEPTH), 0f)
-            ?: MeshResource.createPlane(CONFETTI_WIDTH, CONFETTI_DEPTH, 0f)
-    }
-
-    /** 按颜色缓存材质，避免每张彩带都新建材质对象。 */
-    private val confettiMaterials by lazy {
-        partyColors.map { color ->
-            PhysicallyBasedMaterial.create().apply {
-                setBaseColor(color)
-                setOpacity(0.88f)
-            }
-        }
+    /** 缓存通用几何体。 */
+    private val meshes by lazy {
+        StainMeshes(
+            confettiPlane = MeshResource.createPlane(CONFETTI_WIDTH, CONFETTI_DEPTH, 0f)
+                ?: MeshResource.createBox(Vector3(CONFETTI_WIDTH, 0.004f, CONFETTI_DEPTH), 0f),
+            confettiBox = MeshResource.createBox(Vector3(CONFETTI_WIDTH, 0.004f, CONFETTI_DEPTH), 0f)
+                ?: MeshResource.createPlane(CONFETTI_WIDTH, CONFETTI_DEPTH, 0f),
+            leafPlane = MeshResource.createPlane(LEAF_WIDTH, LEAF_DEPTH, 0f)
+                ?: MeshResource.createBox(Vector3(LEAF_WIDTH, 0.004f, LEAF_DEPTH), 0f),
+            leafBox = MeshResource.createBox(Vector3(LEAF_WIDTH, 0.004f, LEAF_DEPTH), 0f)
+                ?: MeshResource.createPlane(LEAF_WIDTH, LEAF_DEPTH, 0f),
+            mudSphere = MeshResource.createSphere(MUD_SIZE)
+                ?: MeshResource.createBox(Vector3(MUD_SIZE), 0f),
+            waterPlane = MeshResource.createPlane(WATER_RADIUS * 2f, WATER_RADIUS * 2f, 0f)
+                ?: MeshResource.createBox(Vector3(WATER_RADIUS * 2f, 0.004f, WATER_RADIUS * 2f), 0f),
+            magmaSphere = MeshResource.createSphere(MAGMA_SIZE)
+                ?: MeshResource.createBox(Vector3(MAGMA_SIZE), 0f),
+            dustPlane = MeshResource.createPlane(DUST_SIZE, DUST_SIZE, 0f)
+                ?: MeshResource.createBox(Vector3(DUST_SIZE, 0.004f, DUST_SIZE), 0f),
+        )
     }
 
     /**
-     * 根据 [config] 在 [surface] 上生成对应污渍。
+     * 根据 [config] 在检测到的真实表面上生成对应污渍。
      */
     suspend fun spawnWithConfig(surface: FloorSurface, config: CleaningConfig, hmdPosition: Vector3 = Vector3(0f, 0f, 0f)) {
         if (config.isEmpty) {
@@ -114,139 +139,128 @@ object DirtManager {
         reset()
 
         val stainType = config.tasks.firstOrNull()?.stainType ?: StainType.CONFETTI
-        val baseColor = stainColors[stainType]
-        val materials = if (baseColor != null) {
-            listOf(
-                PhysicallyBasedMaterial.create().apply {
-                    setBaseColor(baseColor)
-                    setOpacity(baseColor.alpha)
-                },
-            )
-        } else {
-            confettiMaterials
-        }
+        val material = materialFor(stainType)
 
-        val nearMesh = planeMesh ?: return
-        val farMesh = boxMesh ?: return
+        var createdTotal = 0
+        config.tasks.forEach { task ->
+            val stainSurfaces = surfacesForZone(task.zone, surface)
+            val countPerSurface = task.targetCount / stainSurfaces.size.coerceAtLeast(1)
 
-        val parent = Entity().apply {
-            components[TransformComponent::class.java]?.apply {
-                position = surface.position
-                quaternion = surface.rotation
-            }
-        }
-        floorEntity = parent
-        root.addChild(parent)
-
-        val parentPos = surface.position
-        val parentRot = surface.rotation
-
-        val totalTargets = config.totalTargets.coerceAtMost(MAX_DIRT_PIECES)
-        val floorTask = config.tasks.find { it.zone == CleaningZone.FLOOR }
-        val requestedCount = floorTask?.targetCount ?: totalTargets
-
-        val area = surface.bounds.x * surface.bounds.y
-        val density = requestedCount / area.coerceAtLeast(0.1f)
-        val countX = kotlin.math.max(1, kotlin.math.sqrt(requestedCount.toFloat()).toInt())
-        val countZ = kotlin.math.max(1, requestedCount / countX)
-
-        val offsetX = (countX - 1) * (CONFETTI_WIDTH + CONFETTI_SPACING) / 2f
-        val offsetZ = (countZ - 1) * (CONFETTI_DEPTH + CONFETTI_SPACING) / 2f
-
-        val random = Random.Default
-        var createdCount = 0
-        for (x in 0 until countX) {
-            for (z in 0 until countZ) {
-                if (createdCount >= requestedCount) break
-
-                val material = materials[random.nextInt(materials.size)]
-                val localPos = Vector3(
-                    x * (CONFETTI_WIDTH + CONFETTI_SPACING) - offsetX,
-                    CONFETTI_HEIGHT_OFFSET,
-                    z * (CONFETTI_DEPTH + CONFETTI_SPACING) - offsetZ,
+            stainSurfaces.forEach { stainSurface ->
+                val created = spawnStainsOnSurface(
+                    stainSurface = stainSurface,
+                    stainType = stainType,
+                    material = material,
+                    requestedCount = countPerSurface,
+                    hmdPosition = hmdPosition,
+                    startOffset = createdTotal,
                 )
-                val worldPos = parentPos + parentRot.rotateVector(localPos)
-                val dist = horizontalDistance(worldPos, hmdPosition)
-                val mesh = if (dist < LOD_DISTANCE) nearMesh else farMesh
-
-                val entity = Entity().apply {
-                    components.set(ModelComponent(mesh, material))
-                }
-                entity.components[TransformComponent::class.java]?.apply {
-                    position = localPos
-                    quaternion = EulerAngles(0f, random.nextFloat() * 360f, 0f).toQuat()
-                }
-                parent.addChild(entity)
-
-                val gridKey = worldPosToGridKey(worldPos)
-                val piece = ConfettiPiece(entity, worldPos, gridKey)
-                confettiPieces.add(piece)
-                confettiGrid.getOrPut(gridKey) { mutableListOf() }.add(piece)
-
-                createdCount++
-                if (createdCount % 20 == 0) yield()
+                createdTotal += created
             }
         }
     }
 
     /**
-     * 在 [surface] 上生成派对彩带。
-     *
-     * @param hmdPosition HMD/吸尘器当前世界坐标，用于生成时决定每片彩带的 LOD mesh
+     * 在 [surface] 上生成派对彩带（无配置时的默认行为）。
      */
     suspend fun spawnDirtGrid(surface: FloorSurface, hmdPosition: Vector3 = Vector3(0f, 0f, 0f)) {
         reset()
 
-        val nearMesh = planeMesh ?: return
-        val farMesh = boxMesh ?: return
-        val materials = confettiMaterials
-
-        // 以 surface 中心为父节点，彩带使用本地坐标，自动继承地面旋转
-        val parent = Entity().apply {
-            components[TransformComponent::class.java]?.apply {
-                position = surface.position
-                quaternion = surface.rotation
-            }
-        }
-        floorEntity = parent
-        root.addChild(parent)
-
-        val parentPos = surface.position
-        val parentRot = surface.rotation
+        val stainSurface = StainSurface(
+            position = surface.position,
+            rotation = surface.rotation,
+            bounds = surface.bounds,
+            zone = CleaningZone.FLOOR,
+        )
 
         val width = surface.bounds.x
         val depth = surface.bounds.y
         var countX = ((width - CONFETTI_SPACING) / (CONFETTI_WIDTH + CONFETTI_SPACING)).toInt().coerceAtLeast(1)
         var countZ = ((depth - CONFETTI_SPACING) / (CONFETTI_DEPTH + CONFETTI_SPACING)).toInt().coerceAtLeast(1)
-
-        // 限制总彩带数量，避免超大房间拖垮性能
         val requestedCount = countX * countZ
-        if (requestedCount > MAX_DIRT_PIECES) {
-            val ratio = kotlin.math.sqrt(MAX_DIRT_PIECES.toFloat() / requestedCount)
+        if (requestedCount > MAX_STAIN_PIECES) {
+            val ratio = kotlin.math.sqrt(MAX_STAIN_PIECES.toFloat() / requestedCount)
             countX = (countX * ratio).toInt().coerceAtLeast(1)
             countZ = (countZ * ratio).toInt().coerceAtLeast(1)
         }
 
-        val offsetX = (countX - 1) * (CONFETTI_WIDTH + CONFETTI_SPACING) / 2f
-        val offsetZ = (countZ - 1) * (CONFETTI_DEPTH + CONFETTI_SPACING) / 2f
+        spawnStainsOnSurface(
+            stainSurface = stainSurface,
+            stainType = StainType.CONFETTI,
+            material = materialFor(StainType.CONFETTI),
+            requestedCount = countX * countZ,
+            hmdPosition = hmdPosition,
+            gridCountX = countX,
+            gridCountZ = countZ,
+        )
+    }
+
+    /**
+     * 在指定表面上生成 [stainType] 污渍。
+     */
+    private suspend fun spawnStainsOnSurface(
+        stainSurface: StainSurface,
+        stainType: StainType,
+        material: PhysicallyBasedMaterial,
+        requestedCount: Int,
+        hmdPosition: Vector3,
+        startOffset: Int = 0,
+        gridCountX: Int? = null,
+        gridCountZ: Int? = null,
+    ): Int {
+        val parent = Entity().apply {
+            components[TransformComponent::class.java]?.apply {
+                position = stainSurface.position
+                quaternion = stainSurface.rotation
+            }
+        }
+        surfaceParents.add(parent)
+        root.addChild(parent)
+
+        val parentPos = stainSurface.position
+        val parentRot = stainSurface.rotation
+
+        val (countX, countZ) = if (gridCountX != null && gridCountZ != null) {
+            gridCountX to gridCountZ
+        } else {
+            val area = stainSurface.bounds.x * stainSurface.bounds.y
+            val density = requestedCount / area.coerceAtLeast(0.1f)
+            val cx = kotlin.math.max(1, kotlin.math.sqrt(requestedCount.toFloat()).toInt())
+            val cz = kotlin.math.max(1, requestedCount / cx)
+            cx to cz
+        }
+
+        val (spacingX, spacingZ, heightOffset, nearMesh, farMesh) = meshSpecsFor(stainType)
+        val offsetX = (countX - 1) * spacingX / 2f
+        val offsetZ = (countZ - 1) * spacingZ / 2f
 
         val random = Random.Default
         var createdCount = 0
+        val totalCapacityLeft = MAX_STAIN_PIECES - stainPieces.size
+        val limit = requestedCount.coerceAtMost(totalCapacityLeft)
+
         for (x in 0 until countX) {
             for (z in 0 until countZ) {
-                val colorIndex = random.nextInt(partyColors.size)
-                val material = materials[colorIndex]
+                if (createdCount >= limit) break
 
-                val localPos = Vector3(
-                    x * (CONFETTI_WIDTH + CONFETTI_SPACING) - offsetX,
-                    CONFETTI_HEIGHT_OFFSET,
-                    z * (CONFETTI_DEPTH + CONFETTI_SPACING) - offsetZ,
+                val localPos = localPositionFor(
+                    stainType = stainType,
+                    x = x,
+                    z = z,
+                    offsetX = offsetX,
+                    offsetZ = offsetZ,
+                    spacingX = spacingX,
+                    spacingZ = spacingZ,
+                    heightOffset = heightOffset,
+                    isVertical = stainSurface.isVertical,
+                    random = random,
                 )
-                // 把本地坐标转成世界坐标，用于后续清洁检测
                 val worldPos = parentPos + parentRot.rotateVector(localPos)
-
-                // 根据与 HMD 的距离选择 LOD mesh
-                val dist = horizontalDistance(worldPos, hmdPosition)
+                val dist = if (stainSurface.isVertical) {
+                    distance3d(worldPos, hmdPosition)
+                } else {
+                    horizontalDistance(worldPos, hmdPosition)
+                }
                 val mesh = if (dist < LOD_DISTANCE) nearMesh else farMesh
 
                 val entity = Entity().apply {
@@ -254,25 +268,24 @@ object DirtManager {
                 }
                 entity.components[TransformComponent::class.java]?.apply {
                     position = localPos
-                    // 随机水平旋转，让彩带朝向自然杂乱
-                    quaternion = EulerAngles(0f, random.nextFloat() * 360f, 0f).toQuat()
+                    quaternion = rotationFor(stainType, random)
                 }
                 parent.addChild(entity)
 
                 val gridKey = worldPosToGridKey(worldPos)
-                val piece = ConfettiPiece(entity, worldPos, gridKey)
-                confettiPieces.add(piece)
-                confettiGrid.getOrPut(gridKey) { mutableListOf() }.add(piece)
+                val piece = StainPiece(entity, worldPos, gridKey, use3dDistance = stainSurface.isVertical)
+                stainPieces.add(piece)
+                stainGrid.getOrPut(gridKey) { mutableListOf() }.add(piece)
 
                 createdCount++
-                // 每创建 20 片让出一帧，避免启动时一次性创建过多 entity 导致跳帧
-                if (createdCount % 20 == 0) yield()
+                if ((startOffset + createdCount) % 20 == 0) yield()
             }
         }
+        return createdCount
     }
 
     /**
-     * 清洁 [position] 周围 [radius] 范围内的彩带。
+     * 清洁 [position] 周围 [radius] 范围内的污渍。
      * 返回本次清洁掉的数量。
      */
     fun cleanAt(position: Vector3, radius: Float = CLEAN_RADIUS): Int {
@@ -280,20 +293,24 @@ object DirtManager {
         val radiusSq = radius * radius
         val centerKey = worldPosToGridKey(position)
 
-        // 检查中心网格 + 周围 8 个相邻网格，覆盖圆形清洁范围
         for (dx in -1..1) {
             for (dz in -1..1) {
                 val key = Pair(centerKey.first + dx, centerKey.second + dz)
-                val cell = confettiGrid[key] ?: continue
+                val cell = stainGrid[key] ?: continue
                 val iterator = cell.iterator()
                 while (iterator.hasNext()) {
                     val piece = iterator.next()
-                    if (horizontalDistanceSq(piece.worldPos, position) <= radiusSq) {
+                    val inRange = if (piece.use3dDistance) {
+                        distance3dSq(piece.worldPos, position) <= radiusSq
+                    } else {
+                        horizontalDistanceSq(piece.worldPos, position) <= radiusSq
+                    }
+                    if (inRange) {
                         FeedbackManager.playCleanSuccess(piece.worldPos)
-                        FeedbackManager.playSparkle(piece.worldPos, partyColors.random(Random.Default))
+                        FeedbackManager.playSparkle(piece.worldPos, sparkleColorFor(piece.entity))
                         FeedbackManager.fadeOutEntity(piece.entity)
                         iterator.remove()
-                        confettiPieces.remove(piece)
+                        stainPieces.remove(piece)
                         cleaned++
                     }
                 }
@@ -302,25 +319,202 @@ object DirtManager {
         return cleaned
     }
 
-    /**
-     * 返回当前剩余彩带数量。
-     */
-    fun remainingCount(): Int = confettiPieces.size
+    fun remainingCount(): Int = stainPieces.size
+    fun totalCount(): Int = stainPieces.size
 
-    /**
-     * 返回彩带总数。
-     */
-    fun totalCount(): Int = confettiPieces.size
-
-    /**
-     * 重置所有彩带。
-     */
     fun reset() {
-        confettiPieces.forEach { it.entity.destroy() }
-        confettiPieces.clear()
-        confettiGrid.clear()
-        floorEntity?.destroy()
-        floorEntity = null
+        stainPieces.forEach { it.entity.destroy() }
+        stainPieces.clear()
+        stainGrid.clear()
+        surfaceParents.forEach { it.destroy() }
+        surfaceParents.clear()
+    }
+
+    /**
+     * 根据 [zone] 获取合适的污渍表面。
+     */
+    private fun surfacesForZone(zone: CleaningZone, floorSurface: FloorSurface): List<StainSurface> = when (zone) {
+        CleaningZone.FLOOR -> listOf(
+            StainSurface(
+                position = floorSurface.position,
+                rotation = floorSurface.rotation,
+                bounds = floorSurface.bounds,
+                zone = CleaningZone.FLOOR,
+            ),
+        )
+        CleaningZone.TABLE -> {
+            val tables = RoomSurfaceManager.getFurnitureMeshes(SemanticLabelType.TABLE)
+            if (tables.isNotEmpty()) {
+                tables.map {
+                    StainSurface(
+                        position = it.transform.position,
+                        rotation = it.transform.rotation.toQuat(),
+                        bounds = Vector2(it.boundingBoxSize.x, it.boundingBoxSize.z),
+                        zone = CleaningZone.TABLE,
+                    )
+                }
+            } else {
+                listOf(
+                    StainSurface(
+                        position = Vector3(floorSurface.position.x, 0.8f, floorSurface.position.z),
+                        rotation = Quat.identity(),
+                        bounds = Vector2(1.2f, 0.8f),
+                        zone = CleaningZone.TABLE,
+                    ),
+                )
+            }
+        }
+        CleaningZone.SOFA -> {
+            val sofas = RoomSurfaceManager.getFurnitureMeshes(SemanticLabelType.SOFA)
+            if (sofas.isNotEmpty()) {
+                sofas.map {
+                    StainSurface(
+                        position = it.transform.position,
+                        rotation = it.transform.rotation.toQuat(),
+                        bounds = Vector2(it.boundingBoxSize.x, it.boundingBoxSize.z),
+                        zone = CleaningZone.SOFA,
+                    )
+                }
+            } else {
+                listOf(
+                    StainSurface(
+                        position = Vector3(floorSurface.position.x + 0.8f, 0.45f, floorSurface.position.z - 0.5f),
+                        rotation = Quat.identity(),
+                        bounds = Vector2(1.0f, 0.6f),
+                        zone = CleaningZone.SOFA,
+                    ),
+                )
+            }
+        }
+        CleaningZone.GLASS -> {
+            // 玻璃：在房间前方生成垂直平面
+            listOf(
+                StainSurface(
+                    position = Vector3(floorSurface.position.x, 1.2f, floorSurface.position.z - 1.5f),
+                    rotation = Quat.identity(),
+                    bounds = Vector2(1.5f, 1.0f),
+                    isVertical = true,
+                    zone = CleaningZone.GLASS,
+                ),
+            )
+        }
+        CleaningZone.WALL -> {
+            // 墙面：在房间两侧生成垂直平面
+            listOf(
+                StainSurface(
+                    position = Vector3(floorSurface.position.x - 1.5f, 1.0f, floorSurface.position.z),
+                    rotation = EulerAngles(0f, 90f, 0f).toQuat(),
+                    bounds = Vector2(1.5f, 1.0f),
+                    isVertical = true,
+                    zone = CleaningZone.WALL,
+                ),
+                StainSurface(
+                    position = Vector3(floorSurface.position.x + 1.5f, 1.0f, floorSurface.position.z),
+                    rotation = EulerAngles(0f, -90f, 0f).toQuat(),
+                    bounds = Vector2(1.5f, 1.0f),
+                    isVertical = true,
+                    zone = CleaningZone.WALL,
+                ),
+            )
+        }
+    }
+
+    private fun materialFor(stainType: StainType): PhysicallyBasedMaterial {
+        return stainMaterials.getOrPut(stainType) {
+            val baseColor = stainBaseColors[stainType] ?: partyColors.first()
+            PhysicallyBasedMaterial.create().apply {
+                setBaseColor(baseColor)
+                setOpacity(baseColor.alpha.coerceIn(0.3f, 1.0f))
+
+            }
+        }
+    }
+
+    private fun meshSpecsFor(stainType: StainType): MeshSpecs = when (stainType) {
+        StainType.CONFETTI -> MeshSpecs(
+            spacingX = CONFETTI_WIDTH + CONFETTI_SPACING,
+            spacingZ = CONFETTI_DEPTH + CONFETTI_SPACING,
+            heightOffset = CONFETTI_HEIGHT_OFFSET,
+            nearMesh = meshes.confettiPlane,
+            farMesh = meshes.confettiBox,
+        )
+        StainType.LEAVES -> MeshSpecs(
+            spacingX = LEAF_WIDTH + 0.04f,
+            spacingZ = LEAF_DEPTH + 0.04f,
+            heightOffset = 0.006f,
+            nearMesh = meshes.leafPlane,
+            farMesh = meshes.leafBox,
+        )
+        StainType.MUD -> MeshSpecs(
+            spacingX = MUD_SIZE + 0.08f,
+            spacingZ = MUD_SIZE + 0.08f,
+            heightOffset = MUD_SIZE / 2f,
+            nearMesh = meshes.mudSphere,
+            farMesh = meshes.mudSphere,
+        )
+        StainType.WATER -> MeshSpecs(
+            spacingX = WATER_RADIUS * 2.2f,
+            spacingZ = WATER_RADIUS * 2.2f,
+            heightOffset = 0.004f,
+            nearMesh = meshes.waterPlane,
+            farMesh = meshes.waterPlane,
+        )
+        StainType.MAGMA -> MeshSpecs(
+            spacingX = MAGMA_SIZE + 0.10f,
+            spacingZ = MAGMA_SIZE + 0.10f,
+            heightOffset = MAGMA_SIZE / 2f,
+            nearMesh = meshes.magmaSphere,
+            farMesh = meshes.magmaSphere,
+        )
+        StainType.DUST -> MeshSpecs(
+            spacingX = DUST_SIZE + 0.10f,
+            spacingZ = DUST_SIZE + 0.10f,
+            heightOffset = 0.005f,
+            nearMesh = meshes.dustPlane,
+            farMesh = meshes.dustPlane,
+        )
+    }
+
+    private fun localPositionFor(
+        stainType: StainType,
+        x: Int,
+        z: Int,
+        offsetX: Float,
+        offsetZ: Float,
+        spacingX: Float,
+        spacingZ: Float,
+        heightOffset: Float,
+        isVertical: Boolean,
+        random: Random,
+    ): Vector3 {
+        val baseX = x * spacingX - offsetX
+        val baseZ = z * spacingZ - offsetZ
+        val jitterX = (random.nextFloat() - 0.5f) * spacingX * 0.3f
+        val jitterZ = (random.nextFloat() - 0.5f) * spacingZ * 0.3f
+
+        return if (isVertical) {
+            // 垂直表面：Y 作为上下，Z 作为深度偏移
+            Vector3(
+                baseX + jitterX,
+                baseZ + jitterZ,
+                if (stainType == StainType.WATER) 0.02f else 0.06f,
+            )
+        } else {
+            Vector3(baseX + jitterX, heightOffset, baseZ + jitterZ)
+        }
+    }
+
+    private fun rotationFor(stainType: StainType, random: Random): Quat = when (stainType) {
+        StainType.CONFETTI,
+        StainType.LEAVES,
+        StainType.DUST -> EulerAngles(0f, random.nextFloat() * 360f, 0f).toQuat()
+        StainType.MUD,
+        StainType.MAGMA -> Quat.identity()
+        StainType.WATER -> Quat.identity()
+    }
+
+    private fun sparkleColorFor(entity: Entity): Color4 {
+        return partyColors.random(Random.Default)
     }
 
     private fun worldPosToGridKey(pos: Vector3): Pair<Int, Int> {
@@ -341,4 +535,37 @@ object DirtManager {
         val dz = a.z - b.z
         return dx * dx + dz * dz
     }
+
+    private fun distance3d(a: Vector3, b: Vector3): Float {
+        val dx = a.x - b.x
+        val dy = a.y - b.y
+        val dz = a.z - b.z
+        return kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+    }
+
+    private fun distance3dSq(a: Vector3, b: Vector3): Float {
+        val dx = a.x - b.x
+        val dy = a.y - b.y
+        val dz = a.z - b.z
+        return dx * dx + dy * dy + dz * dz
+    }
+
+    private data class StainMeshes(
+        val confettiPlane: MeshResource,
+        val confettiBox: MeshResource,
+        val leafPlane: MeshResource,
+        val leafBox: MeshResource,
+        val mudSphere: MeshResource,
+        val waterPlane: MeshResource,
+        val magmaSphere: MeshResource,
+        val dustPlane: MeshResource,
+    )
+
+    private data class MeshSpecs(
+        val spacingX: Float,
+        val spacingZ: Float,
+        val heightOffset: Float,
+        val nearMesh: MeshResource,
+        val farMesh: MeshResource,
+    )
 }

@@ -47,6 +47,7 @@
 - [x] 项目骨架：Kotlin + Compose + Spatial SDK 6.2.8
 - [x] 三种模式切换：清洁 / 整理 / 自由整理（摆家具）
 - [x] **清洁模式 2.0**：多区域多选（地面/沙发/桌面/玻璃/墙面）、多污渍类型（灰尘/落叶/泥巴/水渍/岩浆/彩带）、自动匹配清洁工具（吸尘器/洗地机/抹布）
+- [x] **多表面污渍生成**：DirtManager 根据区域在真实地面/桌面/沙发/玻璃/墙面上生成对应污渍，每种污渍独立 mesh/颜色/LOD
 - [x] **整理模式 2.0**：`RoomBaselineManager` 扫描整洁基线；后续自动检测乱放物品并生成目标虚线框；支持真实桌面物体 mesh
 - [x] RoomSurfaceManager：启动 PlaneTracking + MeshTracking，等待地面/桌面/真实家具 mesh，fallback 虚拟表面
 - [x] DirtManager：在地面上生成彩色派对彩带，HMD 光标靠近清除；支持按污渍类型切换颜色
