@@ -27,7 +27,9 @@ import com.roomhero.app.manager.AchievementManager
 import com.roomhero.app.manager.CleaningTaskManager
 import com.roomhero.app.manager.FurnitureManager
 import com.roomhero.app.manager.HandTrackingManager
+import com.roomhero.app.manager.MuscleGroup
 import com.roomhero.app.manager.PerformanceManager
+import com.roomhero.app.manager.ProfileManager
 import com.roomhero.app.manager.RewardManager
 import com.roomhero.app.manager.RoomBaselineManager
 import com.roomhero.app.manager.SettingsManager
@@ -331,6 +333,52 @@ private fun PhaseHeader(phase: GamePhase, color: Color) {
     )
 }
 
+/**
+ * 本局锻炼结算卡片。
+ *
+ * 游戏结束时展示：得分、完成率、本次卡路里、耗时、获得 XP、激活肌肉群。
+ */
+@Composable
+private fun WorkoutSummaryCard(
+    gameState: com.roomhero.app.viewmodel.GameState,
+) {
+    val calories by ProfileManager.currentSessionCalories.collectAsState()
+    val muscles by ProfileManager.currentSessionMuscles.collectAsState()
+    val elapsedSeconds = (com.roomhero.app.viewmodel.defaultGameDuration - gameState.timeRemaining).coerceAtLeast(0)
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(16.dp),
+    ) {
+        Text(
+            text = "🎉 本局完成！",
+            fontSize = 36.sp,
+            color = AppTheme.primaryFor(gameState.mode),
+        )
+        Text(
+            text = "得分 ${gameState.score}  |  完成率 ${gameState.progressPercent}%",
+            fontSize = 26.sp,
+        )
+        Text(
+            text = "🔥 消耗 ${String.format("%.1f", calories)} kcal  |  ⏱️ ${elapsedSeconds}s  |  ✨ +${gameState.xpGained} XP",
+            fontSize = 22.sp,
+            color = AppTheme.cleanPrimary,
+        )
+        if (muscles.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                muscles.forEach { muscle ->
+                    Text(
+                        text = "${muscle.emoji} ${muscle.displayName}",
+                        fontSize = 20.sp,
+                        color = AppTheme.cleanPrimary,
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun CleanHUD(
     gameState: com.roomhero.app.viewmodel.GameState,
@@ -358,9 +406,7 @@ private fun CleanHUD(
             Text(text = "剩余: $remaining", fontSize = 24.sp)
         }
         GamePhase.Finished -> {
-            Text(text = "时间到！", fontSize = 36.sp)
-            Text(text = "最终得分: ${gameState.score}", fontSize = 32.sp)
-            Text(text = "清洁率: ${gameState.progressPercent}%", fontSize = 28.sp)
+            WorkoutSummaryCard(gameState = gameState)
             Button(onClick = { scope.launch { RewardManager.spawnReward(gameState.score, gameState.progressPercent) } }) {
                 Text(text = "生成 3D 奖励", fontSize = 28.sp)
             }
@@ -399,9 +445,7 @@ private fun OrganizeHUD(
             Text(text = "剩余: $remaining", fontSize = 24.sp)
         }
         GamePhase.Finished -> {
-            Text(text = "时间到！", fontSize = 36.sp)
-            Text(text = "最终得分: ${gameState.score}", fontSize = 32.sp)
-            Text(text = "整理进度: ${gameState.progressPercent}%", fontSize = 28.sp)
+            WorkoutSummaryCard(gameState = gameState)
             Button(onClick = { scope.launch { RewardManager.spawnReward(gameState.score, gameState.progressPercent) } }) {
                 Text(text = "生成 3D 奖励", fontSize = 28.sp)
             }
@@ -444,8 +488,7 @@ private fun FurnitureHUD(
             }
         }
         GamePhase.Finished -> {
-            Text(text = "时间到！", fontSize = 36.sp)
-            Text(text = "最终得分: ${gameState.score}", fontSize = 32.sp)
+            WorkoutSummaryCard(gameState = gameState)
             Button(onClick = { scope.launch { RewardManager.spawnReward(gameState.score, gameState.progressPercent) } }) {
                 Text(text = "生成 3D 奖励", fontSize = 28.sp)
             }

@@ -2,7 +2,7 @@
 
 > 当前余额：约 5000 积分，预计可生成 ~200 个 3D 模型。  
 > 目标：让 House Hero 的奖励/污渍/工具/容器系统既能展示真实 AI 生成能力，又不浪费积分。  
-> 状态：`TripoClient` v3 接口、本地缓存、并发加载、生成中 loading 占位、assets 预置加载管道、`TripoModelCatalog` 分类清单已全部实现；**真实 API 调用需在真机或可直连 `openapi.tripo3d.ai` 的网络下验证**。
+> 状态：`TripoClient` v3 接口、本地缓存、并发加载、生成中 loading 占位、assets 预置加载管道、`TripoModelCatalog` 分类清单已全部实现；**真实 API 调用需在真机或可直连 `openapi.tripo3d.ai` 的网络下验证**。Release APK 与 Emulator 演示视频已就绪。
 
 ## 1. 原计划：奖励模型
 

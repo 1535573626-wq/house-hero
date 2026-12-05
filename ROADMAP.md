@@ -140,9 +140,10 @@
     - **Physics** 高级用法：清洁模式可给彩带加轻微物理摆动
 
 11. **打包与提交**
-    - 生成 release APK
-    - 录制演示视频/截图
-    - 补齐 README 与提交材料
+    - [x] 生成 release APK：`./gradlew :app:assembleRelease` 成功，使用 debug keystore 签名
+    - [x] 录制演示视频/截图：Emulator 录屏 20 秒，路径 `/Users/ec/Desktop/飞书/house-hero-demo.mp4`
+    - [x] 补齐 README 与提交材料：README / ROADMAP / PROJECT_HANDOFF / TRIPO_TOKEN_PLAN 已更新
+    - [ ] 替换正式签名（提交前）
 
 ## 6. 当前阻塞项
 
@@ -150,6 +151,7 @@
 - [x] **Hand Tracking 权限在 Emulator 未生效** → 已确认是 Emulator 系统限制，真机 manifest 权限已声明，需真机验证
 - [x] **Android SDK Platform 37 警告** → 已通过 `android.suppressUnsupportedCompileSdk=37.0` 绕过，不影响运行
 - [ ] **Tripo API 尚未真实调用** → v3 接口已接、并发加载/缓存/loading 占位已做；当前开发环境无法直连 `openapi.tripo3d.ai`，需在真机或能访问该域名的网络下验证
+- [x] **Release APK 构建** → 已通过 debug keystore 成功构建 release APK
 
 ## 7. 下一步（基于比赛评分标准与官方资源）
 
@@ -204,9 +206,10 @@
 
 ### 第六优先级：演示视频与提交材料（路演表现 10 分）
 
-- 使用 `pico-cli capture screenshot` 或 Emulator 自带录屏录制演示视频。
-- 准备 1 分钟介绍视频 + 几张关键截图。
-- 生成 release APK。
+- [x] 使用 `adb shell screenrecord` 在 PICO Emulator 录制 20 秒演示视频 `/Users/ec/Desktop/飞书/house-hero-demo.mp4`（13MB）。
+- [x] 截取 Welcome Space 大厅关键截图 `/Users/ec/Desktop/飞书/house-hero-screenshot-1.png`。
+- [x] 生成 release APK：`app/build/outputs/apk/release/app-release.apk`。
+- [ ] 如比赛要求 1 分钟完整流程视频，可继续录制清洁/整理/摆家具实际操作片段。
 
 ---
 

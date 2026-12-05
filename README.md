@@ -74,7 +74,8 @@ pico-cli app launch com.roomhero.app
 Release APK：
 ```bash
 ./gradlew :app:assembleRelease
-# 输出：app/build/outputs/apk/release/app-release-unsigned.apk
+# 输出：app/build/outputs/apk/release/app-release.apk
+# 当前使用 debug keystore 签名，可正常安装到 PICO Emulator；正式提交前替换为正式签名
 ```
 
 ## 项目结构
@@ -100,9 +101,9 @@ app/src/main/java/com/roomhero/app/
 ## 待完成 / 阻塞项
 
 - [ ] **真机验证** — 当前只有 PICO Emulator，手部追踪权限、SpatialML 真实物体识别、Tripo 真实 API 调用需在真机上确认。比赛入围后可申请北京/上海/广州字节工区线下真机调试。
+- [x] **Release 签名 APK** — `assembleRelease` 已通过 debug keystore 成功构建，输出 `app/build/outputs/apk/release/app-release.apk`
+- [x] **演示视频录制** — 已在 PICO Emulator 录制 20 秒演示视频 `/Users/ec/Desktop/飞书/house-hero-demo.mp4`（13MB），覆盖 Welcome Space 大厅与三模式主菜单
 - [ ] **性能最终调优** — 已做第一轮/第二轮性能压榨，真机后再根据 FPS/帧时间进一步压 LOD/DrawCall
-- [ ] **Release 签名 APK** — 当前 `assembleRelease` 生成 unsigned APK，提交前需配置正式签名
-- [ ] **演示视频录制** — 需在 Emulator 或真机录制 1 分钟演示视频
 
 ## 开发环境
 
