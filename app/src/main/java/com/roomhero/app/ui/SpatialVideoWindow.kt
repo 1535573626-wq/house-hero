@@ -25,10 +25,16 @@ import com.roomhero.app.R
  * 在独立 [WindowContainer] 中播放本地教程视频。
  * 当前使用 Android [VideoView] 作为 Spatial Video 的降级实现，
  * 后续可替换为 PICO Spatial SDK 的专属空间视频组件。
+ *
+ * @param videoResId 视频资源 ID，如 [R.raw.tutorial_clean]
+ * @param title 窗口标题
+ * @param onStartGame 点击「开始」后的回调，通常用于关闭视频并进入游戏
  */
 @Composable
 fun WindowContainerScope.SpatialVideoWindow(
-    onClose: () -> Unit = {},
+    videoResId: Int,
+    title: String = "教程视频",
+    onStartGame: () -> Unit = {},
 ) {
     val context = LocalContext.current
 
@@ -40,7 +46,7 @@ fun WindowContainerScope.SpatialVideoWindow(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(text = "教程视频", fontSize = 40.sp)
+            Text(text = title, fontSize = 40.sp)
 
             AndroidView(
                 modifier = Modifier
@@ -48,15 +54,16 @@ fun WindowContainerScope.SpatialVideoWindow(
                     .weight(1f),
                 factory = { ctx ->
                     VideoView(ctx).apply {
-                        setVideoURI(Uri.parse("android.resource://${ctx.packageName}/${R.raw.tutorial}"))
+                        setVideoURI(Uri.parse("android.resource://${ctx.packageName}/$videoResId"))
                         setOnPreparedListener { it.isLooping = true }
                         start()
                     }
                 },
+                update = { it.start() },
             )
 
-            Button(onClick = onClose) {
-                Text(text = "关闭", fontSize = 24.sp)
+            Button(onClick = onStartGame) {
+                Text(text = "开始游戏", fontSize = 24.sp)
             }
         }
     }

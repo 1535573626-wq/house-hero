@@ -9,6 +9,9 @@ import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.EulerAngles
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
+import com.roomhero.app.model.CleaningConfig
+import com.roomhero.app.model.CleaningZone
+import com.roomhero.app.model.StainType
 import kotlin.random.Random
 import kotlinx.coroutines.yield
 
@@ -67,6 +70,16 @@ object DirtManager {
         Color4(0.10f, 0.90f, 1.00f, 0.90f), // 青
     )
 
+    /** 不同污渍类型的主色调。 */
+    private val stainColors = mapOf(
+        StainType.DUST to Color4(0.70f, 0.68f, 0.62f, 0.80f),
+        StainType.LEAVES to Color4(0.60f, 0.35f, 0.15f, 0.90f),
+        StainType.MUD to Color4(0.35f, 0.25f, 0.18f, 0.92f),
+        StainType.WATER to Color4(0.30f, 0.50f, 0.75f, 0.70f),
+        StainType.MAGMA to Color4(1.00f, 0.25f, 0.05f, 0.95f),
+        StainType.CONFETTI to null, // 使用 partyColors
+    )
+
     /** 近景高质量彩带 mesh：plane，仅 2 个三角形。 */
     private val planeMesh by lazy {
         MeshResource.createPlane(CONFETTI_WIDTH, CONFETTI_DEPTH, 0f)
@@ -85,6 +98,93 @@ object DirtManager {
             PhysicallyBasedMaterial.create().apply {
                 setBaseColor(color)
                 setOpacity(0.88f)
+            }
+        }
+    }
+
+    /**
+     * 根据 [config] 在 [surface] 上生成对应污渍。
+     */
+    suspend fun spawnWithConfig(surface: FloorSurface, config: CleaningConfig, hmdPosition: Vector3 = Vector3(0f, 0f, 0f)) {
+        if (config.isEmpty) {
+            spawnDirtGrid(surface, hmdPosition)
+            return
+        }
+
+        reset()
+
+        val stainType = config.tasks.firstOrNull()?.stainType ?: StainType.CONFETTI
+        val baseColor = stainColors[stainType]
+        val materials = if (baseColor != null) {
+            listOf(
+                PhysicallyBasedMaterial.create().apply {
+                    setBaseColor(baseColor)
+                    setOpacity(baseColor.alpha)
+                },
+            )
+        } else {
+            confettiMaterials
+        }
+
+        val nearMesh = planeMesh ?: return
+        val farMesh = boxMesh ?: return
+
+        val parent = Entity().apply {
+            components[TransformComponent::class.java]?.apply {
+                position = surface.position
+                quaternion = surface.rotation
+            }
+        }
+        floorEntity = parent
+        root.addChild(parent)
+
+        val parentPos = surface.position
+        val parentRot = surface.rotation
+
+        val totalTargets = config.totalTargets.coerceAtMost(MAX_DIRT_PIECES)
+        val floorTask = config.tasks.find { it.zone == CleaningZone.FLOOR }
+        val requestedCount = floorTask?.targetCount ?: totalTargets
+
+        val area = surface.bounds.x * surface.bounds.y
+        val density = requestedCount / area.coerceAtLeast(0.1f)
+        val countX = kotlin.math.max(1, kotlin.math.sqrt(requestedCount.toFloat()).toInt())
+        val countZ = kotlin.math.max(1, requestedCount / countX)
+
+        val offsetX = (countX - 1) * (CONFETTI_WIDTH + CONFETTI_SPACING) / 2f
+        val offsetZ = (countZ - 1) * (CONFETTI_DEPTH + CONFETTI_SPACING) / 2f
+
+        val random = Random.Default
+        var createdCount = 0
+        for (x in 0 until countX) {
+            for (z in 0 until countZ) {
+                if (createdCount >= requestedCount) break
+
+                val material = materials[random.nextInt(materials.size)]
+                val localPos = Vector3(
+                    x * (CONFETTI_WIDTH + CONFETTI_SPACING) - offsetX,
+                    CONFETTI_HEIGHT_OFFSET,
+                    z * (CONFETTI_DEPTH + CONFETTI_SPACING) - offsetZ,
+                )
+                val worldPos = parentPos + parentRot.rotateVector(localPos)
+                val dist = horizontalDistance(worldPos, hmdPosition)
+                val mesh = if (dist < LOD_DISTANCE) nearMesh else farMesh
+
+                val entity = Entity().apply {
+                    components.set(ModelComponent(mesh, material))
+                }
+                entity.components[TransformComponent::class.java]?.apply {
+                    position = localPos
+                    quaternion = EulerAngles(0f, random.nextFloat() * 360f, 0f).toQuat()
+                }
+                parent.addChild(entity)
+
+                val gridKey = worldPosToGridKey(worldPos)
+                val piece = ConfettiPiece(entity, worldPos, gridKey)
+                confettiPieces.add(piece)
+                confettiGrid.getOrPut(gridKey) { mutableListOf() }.add(piece)
+
+                createdCount++
+                if (createdCount % 20 == 0) yield()
             }
         }
     }

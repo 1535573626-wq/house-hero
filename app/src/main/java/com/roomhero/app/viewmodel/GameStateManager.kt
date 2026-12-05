@@ -1,6 +1,7 @@
 package com.roomhero.app.viewmodel
 
 import com.roomhero.app.manager.SettingsManager
+import com.roomhero.app.model.CleaningConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -24,6 +25,8 @@ enum class AppMode {
  * 游戏阶段。
  */
 enum class GamePhase {
+    /** 配置阶段：选择区域/污渍/工具 */
+    Config,
     /** 初始/扫描中 */
     Scanning,
     /** 扫描完成，等待用户开始 */
@@ -46,6 +49,7 @@ data class GameState(
     val score: Int = 0,
     val totalTargets: Int = 0,
     val completedTargets: Int = 0,
+    val cleaningConfig: CleaningConfig = CleaningConfig(),
 ) {
     val isPlaying: Boolean get() = phase == GamePhase.Playing
     val isFinished: Boolean get() = phase == GamePhase.Finished
@@ -74,6 +78,33 @@ object GameStateManager {
     }
 
     fun setReady(totalTargets: Int) {
+        _gameState.update { current ->
+            current.copy(
+                phase = GamePhase.Ready,
+                timeRemaining = defaultGameDuration,
+                score = 0,
+                totalTargets = totalTargets,
+                completedTargets = 0,
+            )
+        }
+    }
+
+    fun setCleaningConfig(config: CleaningConfig) {
+        _gameState.update { current ->
+            current.copy(cleaningConfig = config)
+        }
+    }
+
+    fun enterConfig() {
+        _gameState.update { current ->
+            current.copy(phase = GamePhase.Config)
+        }
+    }
+
+    /**
+     * 用户确认清洁配置后，从 Config 进入 Ready。
+     */
+    fun confirmCleaningConfig(totalTargets: Int) {
         _gameState.update { current ->
             current.copy(
                 phase = GamePhase.Ready,

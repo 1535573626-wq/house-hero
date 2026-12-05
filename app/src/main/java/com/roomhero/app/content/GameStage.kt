@@ -41,22 +41,27 @@ import kotlinx.coroutines.launch
 @Composable
 fun GameStage() {
     val sessionId by GameStateManager.sessionId.collectAsState()
-    val welcomeDismissed by WelcomeController.dismissed.collectAsState()
+    val welcomeStage by WelcomeController.stage.collectAsState()
+    val videoWindowId by WelcomeController.videoWindowId.collectAsState()
     var hasPaused by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
 
     // 根据 Welcome Space 状态打开不同窗口
-    LaunchedEffect(welcomeDismissed) {
-        if (welcomeDismissed) {
-            context.openWindowContainer("HUD")
-            context.openWindowContainer("Achievements")
-            context.openWindowContainer("Help")
-            context.openWindowContainer("Settings")
-            context.openWindowContainer("FurnitureLibrary")
-            context.openWindowContainer("DailyChallenges")
-        } else {
-            context.openWindowContainer("Welcome")
+    LaunchedEffect(welcomeStage, videoWindowId) {
+        when (welcomeStage) {
+            WelcomeController.Stage.Welcome -> context.openWindowContainer("Welcome")
+            WelcomeController.Stage.Video -> {
+                videoWindowId?.let { context.openWindowContainer(it) }
+            }
+            WelcomeController.Stage.Dismissed -> {
+                context.openWindowContainer("HUD")
+                context.openWindowContainer("Achievements")
+                context.openWindowContainer("Help")
+                context.openWindowContainer("Settings")
+                context.openWindowContainer("FurnitureLibrary")
+                context.openWindowContainer("DailyChallenges")
+            }
         }
     }
 
@@ -77,7 +82,7 @@ fun GameStage() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    if (welcomeDismissed) {
+    if (welcomeStage == WelcomeController.Stage.Dismissed) {
         key(sessionId) {
             MainStageContent()
         }
@@ -133,10 +138,18 @@ private fun CleanModeStage() {
             content.addEntity(VacuumManager.root)
             content.addEntity(RewardManager.root)
 
+            // 1. 先进入配置阶段，等待用户选择区域/污渍/工具
+            GameStateManager.enterConfig()
+            while (GameStateManager.gameState.value.phase == GamePhase.Config) {
+                delay(100)
+            }
+
+            // 2. 用户确认后开始扫描并生成污渍
+            val config = GameStateManager.gameState.value.cleaningConfig
             val surface = RoomSurfaceManager.awaitFloor(timeoutMillis = 5000L)
             HandTrackingManager.start()
-            VacuumManager.start()
-            DirtManager.spawnDirtGrid(surface, VacuumManager.currentPosition)
+            VacuumManager.start(config.selectedTool)
+            DirtManager.spawnWithConfig(surface, config)
             GameStateManager.setReady(DirtManager.totalCount())
 
             coroutineScope {

@@ -24,11 +24,15 @@ import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.platform.containers.WindowContainerScope
 import com.roomhero.app.manager.Achievement
 import com.roomhero.app.manager.AchievementManager
+import com.roomhero.app.manager.CleaningTaskManager
 import com.roomhero.app.manager.FurnitureManager
 import com.roomhero.app.manager.HandTrackingManager
 import com.roomhero.app.manager.PerformanceManager
 import com.roomhero.app.manager.RewardManager
 import com.roomhero.app.manager.SettingsManager
+import com.roomhero.app.model.CleaningTool
+import com.roomhero.app.model.CleaningZone
+import com.roomhero.app.model.StainType
 import com.roomhero.app.viewmodel.AppMode
 import com.roomhero.app.viewmodel.GamePhase
 import com.roomhero.app.viewmodel.GameStateManager
@@ -190,8 +194,64 @@ private fun modeLabel(mode: AppMode): String = when (mode) {
 }
 
 @Composable
+private fun CleaningConfigPanel() {
+    val selectedZones by CleaningTaskManager.selectedZones.collectAsState()
+    val selectedStain by CleaningTaskManager.selectedStain.collectAsState()
+    val selectedTool by CleaningTaskManager.selectedTool.collectAsState()
+    val config by CleaningTaskManager.config.collectAsState()
+
+    Text(text = "选择要清洁的区域", fontSize = 24.sp)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CleaningZone.entries.chunked(2).forEach { rowZones ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                rowZones.forEach { zone ->
+                    val isSelected = zone in selectedZones
+                    Button(
+                        onClick = { CleaningTaskManager.toggleZone(zone) },
+                    ) {
+                        Text(
+                            text = "${if (isSelected) "✅" else "⬜"} ${zone.emoji} ${zone.label}",
+                            fontSize = 20.sp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    Text(text = "选择污渍类型", fontSize = 24.sp)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        StainType.entries.forEach { stain ->
+            Button(
+                onClick = { CleaningTaskManager.setStain(stain) },
+                enabled = selectedStain != stain,
+            ) {
+                Text(text = "${stain.emoji} ${stain.label}", fontSize = 18.sp)
+            }
+        }
+    }
+
+    Text(text = "清洁工具：${selectedTool.emoji} ${selectedTool.label}", fontSize = 22.sp)
+
+    val totalTargets = config.totalTargets
+    Button(
+        onClick = {
+            GameStateManager.setCleaningConfig(config)
+            GameStateManager.confirmCleaningConfig(totalTargets)
+        },
+        enabled = !config.isEmpty,
+    ) {
+        Text(
+            text = if (config.isEmpty) "请先选择清洁区域" else "确认并开始（$totalTargets 处）",
+            fontSize = 24.sp,
+        )
+    }
+}
+
+@Composable
 private fun PhaseHeader(phase: GamePhase, color: Color) {
     val label = when (phase) {
+        GamePhase.Config -> "配置中"
         GamePhase.Scanning -> "准备中"
         GamePhase.Ready -> "就绪"
         GamePhase.Playing -> "进行中"
@@ -211,11 +271,14 @@ private fun CleanHUD(
 ) {
     PhaseHeader(phase = gameState.phase, color = AppTheme.cleanPrimary)
     when (gameState.phase) {
+        GamePhase.Config -> {
+            CleaningConfigPanel()
+        }
         GamePhase.Scanning -> {
             Text(text = "扫描地面中，请缓慢环顾四周…", fontSize = 28.sp)
         }
         GamePhase.Ready -> {
-            Text(text = "已找到地面，共 ${gameState.totalTargets} 片彩带", fontSize = 24.sp)
+            Text(text = "已找到地面，共 ${gameState.totalTargets} 处污渍", fontSize = 24.sp)
             Button(onClick = { GameStateManager.startGame() }) {
                 Text(text = "开始清洁", fontSize = 28.sp)
             }
@@ -248,6 +311,9 @@ private fun OrganizeHUD(
 ) {
     PhaseHeader(phase = gameState.phase, color = AppTheme.organizePrimary)
     when (gameState.phase) {
+        GamePhase.Config -> {
+            Text(text = "请选择模式后开始", fontSize = 24.sp)
+        }
         GamePhase.Scanning -> {
             Text(text = "扫描桌面中，请注视桌面…", fontSize = 28.sp)
         }
@@ -287,6 +353,9 @@ private fun FurnitureHUD(
 ) {
     PhaseHeader(phase = gameState.phase, color = AppTheme.furniturePrimary)
     when (gameState.phase) {
+        GamePhase.Config -> {
+            Text(text = "请选择模式后开始", fontSize = 24.sp)
+        }
         GamePhase.Scanning -> {
             Text(text = "扫描地面中，准备物理世界…", fontSize = 28.sp)
         }

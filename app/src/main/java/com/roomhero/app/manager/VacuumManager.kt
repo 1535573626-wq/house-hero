@@ -8,6 +8,7 @@ import com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.tracking.hmd.HMDTrackingProvider
+import com.roomhero.app.model.CleaningTool
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,17 +41,16 @@ object VacuumManager {
     }
 
     /**
-     * 初始化吸尘器可视化模型并启动位置更新。
+     * 初始化当前清洁工具的可视化模型并启动位置更新。
      */
-    fun start() {
+    fun start(tool: CleaningTool = CleaningTaskManager.selectedTool.value) {
         stop()
 
-        val mesh = MeshResource.createSphere(0.08f)
-            ?: MeshResource.createBox(Vector3(0.15f, 0.15f, 0.15f), 0f)
+        val (mesh, material) = createToolVisual(tool)
             ?: return
 
         val visual = Entity().apply {
-            components.set(ModelComponent(mesh, vacuumMaterial))
+            components.set(ModelComponent(mesh, material))
         }
         root.addChild(visual)
 
@@ -62,6 +62,37 @@ object VacuumManager {
                 delay(16) // ~60fps
             }
         }
+    }
+
+    private fun createToolVisual(tool: CleaningTool): Pair<com.pico.spatial.core.ecs.resource.MeshResource, PhysicallyBasedMaterial>? {
+        val mesh = when (tool) {
+            CleaningTool.VACUUM -> {
+                // 吸尘器：球形吸头 + 细长手柄简化版
+                MeshResource.createSphere(0.08f)
+                    ?: MeshResource.createBox(Vector3(0.15f, 0.15f, 0.15f), 0f)
+            }
+            CleaningTool.MOP -> {
+                // 洗地机：扁平底座
+                MeshResource.createBox(Vector3(0.18f, 0.04f, 0.12f), 0f)
+                    ?: MeshResource.createSphere(0.08f)
+            }
+            CleaningTool.CLOTH -> {
+                // 抹布：小圆盘
+                MeshResource.createSphere(0.06f)
+                    ?: MeshResource.createBox(Vector3(0.12f, 0.04f, 0.12f), 0f)
+            }
+        } ?: return null
+
+        val color = when (tool) {
+            CleaningTool.VACUUM -> Color4(1.0f, 0.9f, 0.2f, 0.6f)
+            CleaningTool.MOP -> Color4(0.2f, 0.7f, 1.0f, 0.6f)
+            CleaningTool.CLOTH -> Color4(0.9f, 0.3f, 0.5f, 0.6f)
+        }
+        val material = PhysicallyBasedMaterial.create().apply {
+            setBaseColor(color)
+            setOpacity(color.alpha)
+        }
+        return mesh to material
     }
 
     /**

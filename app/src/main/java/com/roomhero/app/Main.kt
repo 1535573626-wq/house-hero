@@ -7,6 +7,7 @@ import com.pico.spatial.ui.foundation.dsl.Stage
 import com.pico.spatial.ui.foundation.dsl.WindowContainer
 import com.pico.spatial.ui.foundation.dsl.WindowContainerSize
 import com.roomhero.app.content.GameStage
+import com.roomhero.app.manager.WelcomeController
 import com.roomhero.app.ui.AchievementWindow
 import com.roomhero.app.ui.DailyChallengesWindow
 import com.roomhero.app.ui.FurnitureLibraryWindow
@@ -15,6 +16,7 @@ import com.roomhero.app.ui.HelpWindow
 import com.roomhero.app.ui.SettingsWindow
 import com.roomhero.app.ui.SpatialVideoWindow
 import com.roomhero.app.ui.WelcomeWindow
+import com.roomhero.app.R
 
 fun mainApp(scope: SpatialAppScope) =
     with(scope) {
@@ -82,13 +84,56 @@ fun mainApp(scope: SpatialAppScope) =
             }
         }
 
-        // Spatial Video — 教程视频窗口
+        // Spatial Video — 通用教程视频窗口（帮助面板用）
         WindowContainer(
             id = "SpatialVideo",
             defaultSize = WindowContainerSize(width = 960.dp, height = 640.dp),
         ) {
             PicoTheme {
-                SpatialVideoWindow()
+                SpatialVideoWindow(
+                    videoResId = R.raw.tutorial,
+                    title = "教程视频",
+                )
+            }
+        }
+
+        // Spatial Video — 三种模式的教程视频窗口
+        WindowContainer(
+            id = "SpatialVideoClean",
+            defaultSize = WindowContainerSize(width = 960.dp, height = 640.dp),
+        ) {
+            PicoTheme {
+                SpatialVideoWindow(
+                    videoResId = R.raw.tutorial_clean,
+                    title = "清洁教程",
+                    onStartGame = { WelcomeController.dismiss() },
+                )
+            }
+        }
+
+        WindowContainer(
+            id = "SpatialVideoOrganize",
+            defaultSize = WindowContainerSize(width = 960.dp, height = 640.dp),
+        ) {
+            PicoTheme {
+                SpatialVideoWindow(
+                    videoResId = R.raw.tutorial_organize,
+                    title = "整理教程",
+                    onStartGame = { WelcomeController.dismiss() },
+                )
+            }
+        }
+
+        WindowContainer(
+            id = "SpatialVideoFurniture",
+            defaultSize = WindowContainerSize(width = 960.dp, height = 640.dp),
+        ) {
+            PicoTheme {
+                SpatialVideoWindow(
+                    videoResId = R.raw.tutorial_furniture,
+                    title = "摆家具教程",
+                    onStartGame = { WelcomeController.dismiss() },
+                )
             }
         }
 
