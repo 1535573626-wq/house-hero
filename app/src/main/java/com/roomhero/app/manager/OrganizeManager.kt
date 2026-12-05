@@ -104,6 +104,8 @@ data class OrganizeItem(
     val currentEntity: Entity,
     val targetEntity: Entity,
     val guidanceEntity: Entity? = null,
+    val closetBeacon: Entity? = null,
+    val closetPosition: Vector3? = null,
     var isPlaced: Boolean = false,
     var isGrabbed: Boolean = false,
 )
@@ -349,6 +351,20 @@ object OrganizeManager {
             )
             parent.addChild(tagEntity)
 
+            // 回退场景也演示衣服到衣柜的导航
+            val isClothes = spec.label == "Clothes"
+            val closetPos = if (isClothes) findClosetPosition(Vector3(targetX, ITEM_HEIGHT_OFFSET, targetZ)) else null
+            val closetBeacon = if (closetPos != null) {
+                createClosetBeacon(closetPos, spec.containerColor).also { root.addChild(it) }
+            } else null
+            val guidanceEntity = if (closetPos != null) {
+                createGuidanceLine(
+                    Vector3(startX, ITEM_HEIGHT_OFFSET + ITEM_SIZE / 2f, startZ),
+                    closetPos,
+                    spec.containerColor,
+                ).also { root.addChild(it) }
+            } else null
+
             items.add(
                 OrganizeItem(
                     id = index,
@@ -356,6 +372,9 @@ object OrganizeManager {
                     color = spec.itemColor,
                     currentEntity = itemEntity,
                     targetEntity = targetEntity,
+                    guidanceEntity = guidanceEntity,
+                    closetBeacon = closetBeacon,
+                    closetPosition = closetPos,
                 )
             )
         }
@@ -397,6 +416,7 @@ object OrganizeManager {
 
             // 目标位置：基线位置 > 默认容器位置 > 当前位置前方
             val targetPos = item.targetPosition ?: findContainerPosition(item.label, item.containerLabel, item.currentPosition)
+            val closetPos = findClosetPosition(item.currentPosition)
 
             val targetMesh = MeshResource.createBox(spec.size, 0.01f) ?: return@forEachIndexed
             val targetEntity = Entity().apply {
@@ -417,12 +437,16 @@ object OrganizeManager {
             )
             root.addChild(tagEntity)
 
-            // 衣服或目标较远时，生成导航指引线
-            val showGuidance = spec.label == "Clothes" || horizontalDistance(item.currentPosition, targetPos) > 0.4f
-            val guidanceEntity = if (showGuidance) {
-                val line = createGuidanceLine(item.currentPosition, targetPos, spec.containerColor)
-                root.addChild(line)
-                line
+            // 衣服类物品：在衣柜位置生成持续信标，并创建会跟随物品移动的导航线
+            val isClothes = spec.label == "Clothes"
+            val closetBeacon = if (isClothes && closetPos != null) {
+                createClosetBeacon(closetPos, spec.containerColor).also { root.addChild(it) }
+            } else null
+
+            val guidanceEntity = if (isClothes && closetPos != null) {
+                createGuidanceLine(item.currentPosition, closetPos, spec.containerColor).also { root.addChild(it) }
+            } else if (horizontalDistance(item.currentPosition, targetPos) > 0.4f) {
+                createGuidanceLine(item.currentPosition, targetPos, spec.containerColor).also { root.addChild(it) }
             } else null
 
             items.add(
@@ -433,9 +457,20 @@ object OrganizeManager {
                     currentEntity = itemEntity,
                     targetEntity = targetEntity,
                     guidanceEntity = guidanceEntity,
+                    closetBeacon = closetBeacon,
+                    closetPosition = closetPos,
                 ),
             )
         }
+    }
+
+    /**
+     * 找到最近的衣柜/柜子位置，用于衣服类物品导航。
+     */
+    private fun findClosetPosition(fallback: Vector3): Vector3? {
+        return RoomSurfaceManager.getFurnitureMeshes(SemanticLabelType.CABINET)
+            .minByOrNull { distance(it.transform.position, fallback) }
+            ?.transform?.position
     }
 
     private fun findContainerPosition(label: String, containerLabel: String?, fallback: Vector3): Vector3 {
@@ -482,6 +517,12 @@ object OrganizeManager {
                     position = Vector3(cursorPos.x, cursorPos.y, cursorPos.z)
                 }
 
+                // 衣服物品的导航线跟随当前位置指向衣柜
+                val closetPos = item.closetPosition
+                if (closetPos != null) {
+                    updateGuidanceLine(item.guidanceEntity, cursorPos, closetPos, item.color)
+                }
+
                 // 靠近目标框则放置成功
                 val targetPos = item.targetEntity.components[TransformComponent::class.java]?.position
                     ?: return@forEach
@@ -511,10 +552,33 @@ object OrganizeManager {
             it.currentEntity.destroy()
             it.targetEntity.destroy()
             it.guidanceEntity?.destroy()
+            it.closetBeacon?.destroy()
         }
         items.clear()
         tableParent?.destroy()
         tableParent = null
+    }
+
+    /**
+     * 在衣柜位置创建一个持续闪烁的垂直光柱信标。
+     */
+    private fun createClosetBeacon(position: Vector3, color: Color4): Entity {
+        val height = 0.6f
+        val cylinder = MeshResource.createCylinder(0.03f, height)
+            ?: MeshResource.createBox(Vector3(0.03f, height, 0.03f), 0f)
+            ?: return Entity()
+
+        val material = UnlitMaterial.create().apply {
+            setBaseColor(color)
+            setOpacity(0.35f)
+        }
+
+        return Entity().apply {
+            components.set(ModelComponent(cylinder, material))
+            components[TransformComponent::class.java]?.apply {
+                this.position = Vector3(position.x, position.y + height / 2f, position.z)
+            }
+        }
     }
 
     /**
@@ -605,9 +669,40 @@ object OrganizeManager {
             setPolygonFillMode(PolygonFillMode.LINE)
         }
 
+    /**
+     * 更新导航线位置与朝向。
+     */
+    private fun updateGuidanceLine(entity: Entity?, from: Vector3, to: Vector3, color: Color4) {
+        entity ?: return
+        val direction = to - from
+        val length = kotlin.math.sqrt(direction.x * direction.x + direction.y * direction.y + direction.z * direction.z)
+        if (length < 0.01f) return
+
+        val cylinder = MeshResource.createCylinder(0.008f, length)
+            ?: MeshResource.createBox(Vector3(0.008f, length, 0.008f), 0f)
+            ?: return
+
+        val material = UnlitMaterial.create().apply {
+            setBaseColor(color)
+            setOpacity(0.55f)
+        }
+        entity.components.set(ModelComponent(cylinder, material))
+        entity.components[TransformComponent::class.java]?.apply {
+            position = Vector3((from.x + to.x) / 2f, (from.y + to.y) / 2f, (from.z + to.z) / 2f)
+            quaternion = lookRotation(direction)
+        }
+    }
+
     private fun horizontalDistance(a: Vector3, b: Vector3): Float {
         val dx = a.x - b.x
         val dz = a.z - b.z
         return kotlin.math.sqrt(dx * dx + dz * dz)
+    }
+
+    private fun distance(a: Vector3, b: Vector3): Float {
+        val dx = a.x - b.x
+        val dy = a.y - b.y
+        val dz = a.z - b.z
+        return kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
     }
 }
