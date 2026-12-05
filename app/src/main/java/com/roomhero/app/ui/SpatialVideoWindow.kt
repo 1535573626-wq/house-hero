@@ -7,6 +7,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -18,6 +25,7 @@ import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.platform.containers.WindowContainerScope
 import com.roomhero.app.R
+import kotlinx.coroutines.delay
 
 /**
  * Spatial Video 教程窗口。
@@ -35,8 +43,30 @@ fun WindowContainerScope.SpatialVideoWindow(
     videoResId: Int,
     title: String = "教程视频",
     onStartGame: () -> Unit = {},
+    autoSkipSeconds: Int = 8,
 ) {
     val context = LocalContext.current
+    var skipped by remember { mutableStateOf(false) }
+    var secondsLeft by remember { mutableIntStateOf(autoSkipSeconds) }
+
+    val dismiss = {
+        if (!skipped) {
+            skipped = true
+            onStartGame()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (secondsLeft > 0 && !skipped) {
+            delay(1000)
+            secondsLeft -= 1
+        }
+        if (!skipped) dismiss()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { skipped = true }
+    }
 
     PicoTheme {
         Column(
@@ -59,11 +89,14 @@ fun WindowContainerScope.SpatialVideoWindow(
                         start()
                     }
                 },
-                update = { it.start() },
+                update = { if (!skipped) it.start() },
             )
 
-            Button(onClick = onStartGame) {
-                Text(text = "开始游戏", fontSize = 24.sp)
+            Button(onClick = dismiss) {
+                Text(
+                    text = if (secondsLeft > 0) "开始游戏（${secondsLeft}秒后自动进入）" else "开始游戏",
+                    fontSize = 24.sp,
+                )
             }
         }
     }
