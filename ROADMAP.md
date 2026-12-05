@@ -71,7 +71,7 @@
 - [x] **Furniture Library**：家具库窗口 + `FurnitureManager.spawnProceduralFurniture()`，可选择 9 种程序化家具生成到光标前方
 - [x] **Daily Challenges**：每日 5 个挑战目标（清洁/整理/活跃/空间规划/布局保存），跨天自动刷新，游戏事件自动累计
 - [x] **UI 视觉统一**：三模式主题色（清洁=暖橙、整理=青蓝、家具=自然绿）、阶段标题、模式按钮高亮
-- [x] **Welcome Space**：`WelcomeWindow` + `WelcomeController`，应用启动时先显示大厅，选择模式后进入游戏
+- [x] **Welcome Space**：`WelcomeWindow` + `WelcomeController`，应用启动时先显示大厅；大厅展示健身档案速览（卡路里/经验/时长/次数）
 - [x] **Spatial Video 2.0**：三种模式教程视频（`tutorial_clean.mp4` / `tutorial_organize.mp4` / `tutorial_furniture.mp4`）+ 帮助面板通用教程视频
 - [x] **ARCHITECTURE.md**：架构说明、模块职责、数据流、二次开发指南
 
