@@ -9,8 +9,8 @@ import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.EulerAngles
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
+import com.roomhero.app.model.TripoModelCategory
 import com.roomhero.app.network.TripoClient
-import com.roomhero.app.network.TripoRank
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -80,20 +80,19 @@ object RewardManager {
 
         val rank = rankFromProgress(progress)
         val count = rank.starCount
-        val tripoRank = when (rank) {
-            Rank.GOLD -> TripoRank.GOLD
-            Rank.SILVER -> TripoRank.SILVER
-            Rank.BRONZE -> TripoRank.BRONZE
+        val category = when (rank) {
+            Rank.GOLD -> TripoModelCategory.TROPHY_GOLD
+            Rank.SILVER -> TripoModelCategory.TROPHY_SILVER
+            Rank.BRONZE -> TripoModelCategory.TROPHY_BRONZE
         }
 
         val startX = -(count - 1) * REWARD_SPACING / 2f
 
-        // 并发请求 Tripo 模型，避免串行等待
+        // 并发请求 Tripo 模型，避免串行等待；优先加载 assets 预置模型
         val deferredMeshes = coroutineScope {
             List(count) { index ->
                 async {
-                    val seedPrompt = "${rank.promptPrefix}_${index}"
-                    TripoClient.generate(seedPrompt, tripoRank)
+                    TripoClient.generateCategory(category)
                 }
             }
         }

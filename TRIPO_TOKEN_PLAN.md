@@ -1,8 +1,8 @@
 # Tripo Token 使用计划
 
 > 当前余额：约 5000 积分，预计可生成 ~200 个 3D 模型。  
-> 目标：让 House Hero 的奖励系统既能展示真实 AI 生成能力，又不浪费积分。  
-> 状态：`TripoClient` v3 接口、本地缓存、并发加载、生成中 loading 占位已全部实现；**真实 API 调用需在真机或可直连 `openapi.tripo3d.ai` 的网络下验证**。
+> 目标：让 House Hero 的奖励/污渍/工具/容器系统既能展示真实 AI 生成能力，又不浪费积分。  
+> 状态：`TripoClient` v3 接口、本地缓存、并发加载、生成中 loading 占位、assets 预置加载管道、`TripoModelCatalog` 分类清单已全部实现；**真实 API 调用需在真机或可直连 `openapi.tripo3d.ai` 的网络下验证**。
 
 ## 1. 原计划：奖励模型
 
@@ -79,7 +79,18 @@ Tripo 在这里的合理用法是生成**目标收纳容器**：
 按 25 积分/个计算：
 - 5000 积分 ≈ **200 个模型**
 
-## 5. 避免重复消耗：三级缓存策略
+## 5. assets 预置模型管道
+
+为比赛演示稳定性，新增 `assets/tripo/` 目录与 `TripoModelCatalog`：
+
+- 所有模型按 `TripoModelCategory` 固定分类与 prompt
+- 运行时优先查找 `assets/tripo/{category.id}.glb`
+- 未找到则走本地文件缓存 → Tripo API → 程序化 fallback
+- `assets/tripo/tripo_manifest.json` 列出全部 20 个计划模型
+
+这样可以在其他机器/网络环境下先用少量积分生成 GLB，放入 assets 后直接打包，现场不依赖实时 API。
+
+## 6. 避免重复消耗：三级缓存策略
 
 ### 5.1 内存缓存（同一次 App 生命周期）
 `TripoClient` 已用 `Map<String, MeshResource>` 缓存，相同 prompt 只请求一次。

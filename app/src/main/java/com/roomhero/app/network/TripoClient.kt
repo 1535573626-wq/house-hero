@@ -1,10 +1,12 @@
 package com.roomhero.app.network
 
 import android.content.Context
+import android.content.res.AssetManager
 import com.pico.spatial.core.ecs.LoadType
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.math.Vector3
+import com.roomhero.app.model.TripoModelCategory
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -62,35 +64,78 @@ object TripoClient {
      * 无 token 或网络失败时返回本地程序化五角星作为 fallback。
      */
     suspend fun generate(prompt: String, rank: TripoRank = TripoRank.BRONZE): MeshResource? {
+        val enhancedPrompt = "${rank.promptPrefix}, low poly, game asset, solid color, centered"
+        return generateInternal(enhancedPrompt)
+    }
+
+    /**
+     * 根据固定分类异步加载/生成一个 3D 模型。
+     *
+     * 查找顺序：
+     * 1. assets/tripo/{category.id}.glb（预置模型，比赛演示最稳定）
+     * 2. 本地文件缓存（同一次安装周期内复用）
+     * 3. Tripo API 实时生成
+     * 4. 程序化 fallback
+     */
+    suspend fun generateCategory(category: TripoModelCategory): MeshResource? {
+        return generateInternal(category.prompt, assetName = "${category.id}.glb")
+    }
+
+    private suspend fun generateInternal(prompt: String, assetName: String? = null): MeshResource? {
+        val cacheKey = prompt
+        cache[cacheKey]?.let { return it }
+
+        // 1. 尝试加载 assets 预置模型
+        assetName?.let {
+            loadAssetModel(it)?.also { mesh ->
+                cache[cacheKey] = mesh
+                return mesh
+            }
+        }
+
+        // 2. 本地文件缓存
+        getCachedFile(prompt)?.let { file ->
+            MeshResource.load(file.absolutePath, LoadType.FROM_STORAGE)?.also { mesh ->
+                cache[cacheKey] = mesh
+                return mesh
+            }
+        }
+
+        // 3. 调用 Tripo API
         val token = apiToken
         if (token.isNullOrBlank()) {
             return getOrCreateFallback()
         }
 
-        val enhancedPrompt = "${rank.promptPrefix}, low poly, game asset, solid color, centered"
-        cache[enhancedPrompt]?.let { return it }
-
-        // 本地文件缓存：相同 prompt 不重复调用 API
-        val cachedFile = getCachedFile(enhancedPrompt)
-        if (cachedFile != null) {
-            return MeshResource.load(cachedFile.absolutePath, LoadType.FROM_STORAGE)?.also {
-                cache[enhancedPrompt] = it
-            } ?: getOrCreateFallback()
-        }
-
         return withContext(Dispatchers.IO) {
             try {
-                val taskId = createTask(enhancedPrompt, token)
+                val taskId = createTask(prompt, token)
                 val modelUrl = pollTask(taskId, token)
-                val glbFile = downloadModel(modelUrl, enhancedPrompt)
+                val glbFile = downloadModel(modelUrl, prompt)
                 val mesh = MeshResource.load(glbFile.absolutePath, LoadType.FROM_STORAGE)
                     ?: throw IllegalStateException("MeshResource.load returned null")
-                cache[enhancedPrompt] = mesh
+                cache[cacheKey] = mesh
                 mesh
             } catch (e: Exception) {
                 e.printStackTrace()
                 getOrCreateFallback()
             }
+        }
+    }
+
+    private fun loadAssetModel(assetName: String): MeshResource? {
+        val context = appContext ?: return null
+        return try {
+            context.assets.open("tripo/$assetName").use { input ->
+                val bytes = input.readBytes()
+                val tempFile = File(context.cacheDir, "tripo_assets/$assetName").apply {
+                    parentFile?.mkdirs()
+                    writeBytes(bytes)
+                }
+                MeshResource.load(tempFile.absolutePath, LoadType.FROM_STORAGE)
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 

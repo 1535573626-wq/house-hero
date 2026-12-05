@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "description": "House Hero Tripo 3D 模型清单。将生成的 GLB 文件放入同目录并命名为 category.id.glb，运行时会优先加载 assets，未找到则走 Tripo API。",
+  "models": [
+    { "id": "trophy_gold", "file": "trophy_gold.glb" },
+    { "id": "trophy_silver", "file": "trophy_silver.glb" },
+    { "id": "trophy_bronze", "file": "trophy_bronze.glb" },
+    { "id": "container_bookshelf", "file": "container_bookshelf.glb" },
+    { "id": "container_cup_tray", "file": "container_cup_tray.glb" },
+    { "id": "container_storage_box", "file": "container_storage_box.glb" },
+    { "id": "container_toy_box", "file": "container_toy_box.glb" },
+    { "id": "container_wardrobe", "file": "container_wardrobe.glb" },
+    { "id": "stain_leaves", "file": "stain_leaves.glb" },
+    { "id": "stain_mud", "file": "stain_mud.glb" },
+    { "id": "stain_water", "file": "stain_water.glb" },
+    { "id": "stain_magma", "file": "stain_magma.glb" },
+    { "id": "stain_dust", "file": "stain_dust.glb" },
+    { "id": "tool_vacuum", "file": "tool_vacuum.glb" },
+    { "id": "tool_mop", "file": "tool_mop.glb" },
+    { "id": "tool_cloth", "file": "tool_cloth.glb" },
+    { "id": "furniture_sofa", "file": "furniture_sofa.glb" },
+    { "id": "furniture_cabinet", "file": "furniture_cabinet.glb" },
+    { "id": "furniture_table", "file": "furniture_table.glb" },
+    { "id": "furniture_bed", "file": "furniture_bed.glb" }
+  ]
+}
