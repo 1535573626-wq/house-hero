@@ -37,6 +37,7 @@ private data class RewardSlot(
     var baseY: Float = 0f,
     var rotateSpeed: Float = ROTATE_SPEED,
     var bobPhase: Float = 0f,
+    var compositeRoot: Entity? = null,
 )
 
 /**
@@ -137,12 +138,26 @@ object RewardManager {
 
         meshes.forEachIndexed { index, mesh ->
             val slot = assignedSlots.getOrNull(index) ?: return@forEachIndexed
-            val finalMesh = mesh ?: ensureLoadingMesh()
-            slot.material.apply {
-                setBaseColor(rank.color)
-                setOpacity(0.95f)
+
+            // 移除之前的 loading 方块
+            slot.entity.components.remove(ModelComponent::class.java)
+
+            if (mesh != null) {
+                slot.material.apply {
+                    setBaseColor(rank.color)
+                    setOpacity(0.95f)
+                }
+                slot.entity.components.set(ModelComponent(mesh, slot.material))
+            } else {
+                // Tripo 失败：使用程序化复合奖杯
+                val procedural = when (rank) {
+                    Rank.GOLD -> ProceduralRewards.createGoldTrophy(rank.color)
+                    Rank.SILVER -> ProceduralRewards.createSilverMedal(rank.color)
+                    Rank.BRONZE -> ProceduralRewards.createBronzeTrophy(rank.color)
+                }
+                slot.compositeRoot = procedural
+                slot.entity.addChild(procedural)
             }
-            slot.entity.components.set(ModelComponent(finalMesh, slot.material))
             slot.meshReady = true
         }
     }
@@ -179,11 +194,18 @@ object RewardManager {
             if (slot.inUse) {
                 slot.inUse = false
                 slot.meshReady = false
+                slot.compositeRoot?.let {
+                    slot.entity.removeChild(it)
+                    it.destroy()
+                    slot.compositeRoot = null
+                }
                 root.removeChild(slot.entity)
                 slot.entity.components[TransformComponent::class.java]?.apply {
                     position = Vector3(0f, -1000f, 0f) // 移出视野
                     scaleVector = Vector3(1f)
                 }
+                // 恢复 loading 方块，方便下次复用
+                slot.entity.components.set(ModelComponent(ensureLoadingMesh(), slot.material))
             }
         }
     }
