@@ -94,6 +94,13 @@ object ProfileManager {
     }
 
     /**
+     * 清洁过程中切换工具时更新当前会话的肌肉群与 MET 参考。
+     */
+    fun updateCurrentTool(tool: CleaningTool, stain: StainType? = null) {
+        _currentSessionMuscles.value = muscleGroupsFor(AppMode.Clean, tool, stain)
+    }
+
+    /**
      * 实时更新当前会话卡路里（每秒调用一次）。
      */
     fun tickCalories(mode: AppMode, tool: CleaningTool? = null, stain: StainType? = null) {

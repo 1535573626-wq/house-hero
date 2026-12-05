@@ -40,10 +40,15 @@ object VacuumManager {
         }
     }
 
+    private var currentTool: CleaningTool = CleaningTool.VACUUM
+
+    fun currentTool(): CleaningTool = currentTool
+
     /**
      * 初始化当前清洁工具的可视化模型并启动位置更新。
      */
-    fun start(tool: CleaningTool = CleaningTaskManager.selectedTool.value) {
+    fun start(tool: CleaningTool = CleaningTaskManager.config.value.primaryTool) {
+        currentTool = tool
         stop()
 
         val (mesh, material) = createToolVisual(tool)
@@ -62,6 +67,22 @@ object VacuumManager {
                 delay(16) // ~60fps
             }
         }
+    }
+
+    /**
+     * 游戏中途切换清洁工具（如从吸尘器切到抹布），保留位置追踪。
+     */
+    fun switchTool(tool: CleaningTool) {
+        if (tool == currentTool) return
+        currentTool = tool
+        root.getChildren().forEach { it.destroy() }
+
+        val (mesh, material) = createToolVisual(tool)
+            ?: return
+        val visual = Entity().apply {
+            components.set(ModelComponent(mesh, material))
+        }
+        root.addChild(visual)
     }
 
     private fun createToolVisual(tool: CleaningTool): Pair<com.pico.spatial.core.ecs.resource.MeshResource, PhysicallyBasedMaterial>? {

@@ -5,6 +5,8 @@ import com.roomhero.app.model.CleaningTask
 import com.roomhero.app.model.CleaningTool
 import com.roomhero.app.model.CleaningZone
 import com.roomhero.app.model.StainType
+import com.roomhero.app.model.defaultStain
+import com.roomhero.app.model.defaultTool
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -22,61 +24,67 @@ object CleaningTaskManager {
     private val _selectedZones = MutableStateFlow<Set<CleaningZone>>(emptySet())
     val selectedZones: StateFlow<Set<CleaningZone>> = _selectedZones
 
-    private val _selectedStain = MutableStateFlow<StainType>(StainType.CONFETTI)
-    val selectedStain: StateFlow<StainType> = _selectedStain
-
-    private val _selectedTool = MutableStateFlow<CleaningTool>(CleaningTool.VACUUM)
-    val selectedTool: StateFlow<CleaningTool> = _selectedTool
+    /** 用户可给每个区域单独设置污渍类型；未设置时使用区域默认值。 */
+    private val _zoneStains = MutableStateFlow<Map<CleaningZone, StainType>>(emptyMap())
 
     /**
-     * 切换区域选择。
+     * 切换区域选择。选中后自动按区域分配默认污渍和工具（地面/沙发用吸尘器/洗地机，桌面/玻璃/墙面用抹布）。
      */
     fun toggleZone(zone: CleaningZone) {
         val current = _selectedZones.value
-        _selectedZones.value = if (zone in current) {
+        val newZones = if (zone in current) {
             current - zone
         } else {
             current + zone
         }
-        regenerateConfig()
-    }
+        _selectedZones.value = newZones
 
-    /**
-     * 设置污渍类型。
-     */
-    fun setStain(stain: StainType) {
-        _selectedStain.value = stain
-        // 如果当前工具不支持新污渍，自动切换
-        if (stain.requiredTool != _selectedTool.value) {
-            _selectedTool.value = stain.requiredTool
+        // 给新区域分配默认污渍，保留已自定义的污渍
+        val currentStains = _zoneStains.value.toMutableMap()
+        newZones.forEach { z ->
+            if (z !in currentStains) {
+                currentStains[z] = z.defaultStain()
+            }
         }
+        // 移除未选区域的污渍设置
+        currentStains.keys.retainAll(newZones)
+        _zoneStains.value = currentStains
+
         regenerateConfig()
     }
 
     /**
-     * 设置清洁工具。
+     * 设置指定区域的污渍类型。
      */
-    fun setTool(tool: CleaningTool) {
-        _selectedTool.value = tool
+    fun setZoneStain(zone: CleaningZone, stain: StainType) {
+        if (zone !in _selectedZones.value) return
+        val current = _zoneStains.value.toMutableMap()
+        current[zone] = stain
+        _zoneStains.value = current
+        regenerateConfig()
     }
+
+    /**
+     * 获取指定区域的当前污渍类型。
+     */
+    fun stainForZone(zone: CleaningZone): StainType =
+        _zoneStains.value[zone] ?: zone.defaultStain()
 
     /**
      * 根据当前选择生成任务配置。
      */
     private fun regenerateConfig() {
         val zones = _selectedZones.value
-        val stain = _selectedStain.value
         val tasks = zones.map { zone ->
+            val stain = _zoneStains.value[zone] ?: zone.defaultStain()
             CleaningTask(
                 zone = zone,
                 stainType = stain,
+                tool = stain.requiredTool,
                 targetCount = defaultTargetCount(zone),
             )
         }
-        _config.value = CleaningConfig(
-            tasks = tasks,
-            selectedTool = _selectedTool.value,
-        )
+        _config.value = CleaningConfig(tasks = tasks)
     }
 
     /**
@@ -84,8 +92,7 @@ object CleaningTaskManager {
      */
     fun reset() {
         _selectedZones.value = emptySet()
-        _selectedStain.value = StainType.CONFETTI
-        _selectedTool.value = CleaningTool.VACUUM
+        _zoneStains.value = emptyMap()
         _config.value = CleaningConfig()
     }
 

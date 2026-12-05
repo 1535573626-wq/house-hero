@@ -146,11 +146,11 @@ private fun CleanModeStage() {
             val config = GameStateManager.gameState.value.cleaningConfig
             val surface = RoomSurfaceManager.awaitFloor(timeoutMillis = 5000L)
             HandTrackingManager.start()
-            VacuumManager.start(config.selectedTool)
+            VacuumManager.start(config.primaryTool)
             DirtManager.spawnWithConfig(surface, config)
             ProfileManager.startSession(
                 mode = AppMode.Clean,
-                tool = config.selectedTool,
+                tool = config.primaryTool,
                 stain = config.tasks.firstOrNull()?.stainType,
             )
             GameStateManager.setReady(DirtManager.totalCount())
@@ -161,6 +161,15 @@ private fun CleanModeStage() {
                         val state = GameStateManager.gameState.value
                         if (state.isPlaying) {
                             val vacuumPos = VacuumManager.currentPosition
+
+                            // 自动根据光标附近污渍所属区域切换对应工具
+                            val nearestZone = DirtManager.nearestZone(vacuumPos, radius = 0.6f)
+                            val desiredTool = nearestZone?.let { config.toolForZone(it) }
+                            if (desiredTool != null && desiredTool != VacuumManager.currentTool()) {
+                                VacuumManager.switchTool(desiredTool)
+                                ProfileManager.updateCurrentTool(desiredTool)
+                            }
+
                             val cleaned = DirtManager.cleanAt(vacuumPos, radius = 0.25f)
                             if (cleaned > 0) {
                                 GameStateManager.addScore(cleaned)
@@ -182,7 +191,7 @@ private fun CleanModeStage() {
                             GameStateManager.tick()
                             ProfileManager.tickCalories(
                                 mode = AppMode.Clean,
-                                tool = config.selectedTool,
+                                tool = VacuumManager.currentTool(),
                                 stain = config.tasks.firstOrNull()?.stainType,
                             )
                             val current = GameStateManager.gameState.value

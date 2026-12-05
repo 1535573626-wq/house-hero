@@ -202,8 +202,6 @@ private fun modeLabel(mode: AppMode): String = when (mode) {
 @Composable
 private fun CleaningConfigPanel() {
     val selectedZones by CleaningTaskManager.selectedZones.collectAsState()
-    val selectedStain by CleaningTaskManager.selectedStain.collectAsState()
-    val selectedTool by CleaningTaskManager.selectedTool.collectAsState()
     val config by CleaningTaskManager.config.collectAsState()
 
     Text(text = "选择要清洁的区域", fontSize = 24.sp)
@@ -212,32 +210,61 @@ private fun CleaningConfigPanel() {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 rowZones.forEach { zone ->
                     val isSelected = zone in selectedZones
+                    val stain = CleaningTaskManager.stainForZone(zone)
+                    val tool = stain.requiredTool
                     Button(
                         onClick = { CleaningTaskManager.toggleZone(zone) },
                     ) {
-                        Text(
-                            text = "${if (isSelected) "✅" else "⬜"} ${zone.emoji} ${zone.label}",
-                            fontSize = 20.sp,
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "${if (isSelected) "✅" else "⬜"} ${zone.emoji} ${zone.label}",
+                                fontSize = 20.sp,
+                            )
+                            if (isSelected) {
+                                Text(
+                                    text = "${stain.emoji} ${tool.emoji}",
+                                    fontSize = 16.sp,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
-    Text(text = "选择污渍类型", fontSize = 24.sp)
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        StainType.entries.forEach { stain ->
-            Button(
-                onClick = { CleaningTaskManager.setStain(stain) },
-                enabled = selectedStain != stain,
-            ) {
-                Text(text = "${stain.emoji} ${stain.label}", fontSize = 18.sp)
+    // 对已选区域显示可单独修改的污渍类型
+    if (selectedZones.isNotEmpty()) {
+        Text(text = "为每个区域选择污渍", fontSize = 24.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            selectedZones.chunked(2).forEach { rowZones ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    rowZones.forEach { zone ->
+                        val currentStain = CleaningTaskManager.stainForZone(zone)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "${zone.emoji} ${zone.label}",
+                                fontSize = 18.sp,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                StainType.entries.forEach { stain ->
+                                    val isSelected = currentStain == stain
+                                    Button(
+                                        onClick = { CleaningTaskManager.setZoneStain(zone, stain) },
+                                    ) {
+                                        Text(
+                                            text = if (isSelected) "✅ ${stain.emoji}" else stain.emoji,
+                                            fontSize = 18.sp,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
-
-    Text(text = "清洁工具：${selectedTool.emoji} ${selectedTool.label}", fontSize = 22.sp)
 
     val totalTargets = config.totalTargets
     Button(

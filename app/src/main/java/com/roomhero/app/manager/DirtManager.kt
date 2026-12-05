@@ -49,6 +49,7 @@ private data class StainPiece(
     val entity: Entity,
     val worldPos: Vector3,
     val gridKey: Pair<Int, Int>,
+    val zone: CleaningZone = CleaningZone.FLOOR,
     val use3dDistance: Boolean = false,
 )
 
@@ -138,18 +139,16 @@ object DirtManager {
 
         reset()
 
-        val stainType = config.tasks.firstOrNull()?.stainType ?: StainType.CONFETTI
-        val material = materialFor(stainType)
-
         var createdTotal = 0
         config.tasks.forEach { task ->
             val stainSurfaces = surfacesForZone(task.zone, surface)
             val countPerSurface = task.targetCount / stainSurfaces.size.coerceAtLeast(1)
+            val material = materialFor(task.stainType)
 
             stainSurfaces.forEach { stainSurface ->
                 val created = spawnStainsOnSurface(
                     stainSurface = stainSurface,
-                    stainType = stainType,
+                    stainType = task.stainType,
                     material = material,
                     requestedCount = countPerSurface,
                     hmdPosition = hmdPosition,
@@ -273,7 +272,13 @@ object DirtManager {
                 parent.addChild(entity)
 
                 val gridKey = worldPosToGridKey(worldPos)
-                val piece = StainPiece(entity, worldPos, gridKey, use3dDistance = stainSurface.isVertical)
+                val piece = StainPiece(
+                    entity = entity,
+                    worldPos = worldPos,
+                    gridKey = gridKey,
+                    zone = stainSurface.zone,
+                    use3dDistance = stainSurface.isVertical,
+                )
                 stainPieces.add(piece)
                 stainGrid.getOrPut(gridKey) { mutableListOf() }.add(piece)
 
@@ -321,6 +326,35 @@ object DirtManager {
 
     fun remainingCount(): Int = stainPieces.size
     fun totalCount(): Int = stainPieces.size
+
+    /**
+     * 找到 [position] 附近最近的污渍所属区域，用于自动切换清洁工具。
+     */
+    fun nearestZone(position: Vector3, radius: Float = 0.5f): CleaningZone? {
+        var nearest: StainPiece? = null
+        var nearestDistSq = Float.MAX_VALUE
+        val radiusSq = radius * radius
+        val centerKey = worldPosToGridKey(position)
+
+        for (dx in -2..2) {
+            for (dz in -2..2) {
+                val key = Pair(centerKey.first + dx, centerKey.second + dz)
+                val cell = stainGrid[key] ?: continue
+                for (piece in cell) {
+                    val distSq = if (piece.use3dDistance) {
+                        distance3dSq(piece.worldPos, position)
+                    } else {
+                        horizontalDistanceSq(piece.worldPos, position)
+                    }
+                    if (distSq <= radiusSq && distSq < nearestDistSq) {
+                        nearest = piece
+                        nearestDistSq = distSq
+                    }
+                }
+            }
+        }
+        return nearest?.zone
+    }
 
     fun reset() {
         stainPieces.forEach { it.entity.destroy() }

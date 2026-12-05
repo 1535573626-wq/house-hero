@@ -48,6 +48,26 @@ enum class CleaningZone(
 }
 
 /**
+ * 每个区域的推荐默认污渍与工具。
+ * 多区域清洁时，光标移动到不同区域会自动切换对应工具。
+ */
+fun CleaningZone.defaultStain(): StainType = when (this) {
+    CleaningZone.FLOOR -> StainType.CONFETTI
+    CleaningZone.SOFA -> StainType.DUST
+    CleaningZone.TABLE -> StainType.DUST
+    CleaningZone.GLASS -> StainType.WATER
+    CleaningZone.WALL -> StainType.DUST
+}
+
+fun CleaningZone.defaultTool(): CleaningTool = when (this) {
+    CleaningZone.FLOOR -> CleaningTool.VACUUM
+    CleaningZone.SOFA -> CleaningTool.VACUUM
+    CleaningZone.TABLE -> CleaningTool.CLOTH
+    CleaningZone.GLASS -> CleaningTool.CLOTH
+    CleaningZone.WALL -> CleaningTool.CLOTH
+}
+
+/**
  * 清洁工具。
  */
 enum class CleaningTool(
@@ -131,6 +151,7 @@ enum class StainType(
 data class CleaningTask(
     val zone: CleaningZone,
     val stainType: StainType,
+    val tool: CleaningTool,
     val targetCount: Int,
 )
 
@@ -139,8 +160,14 @@ data class CleaningTask(
  */
 data class CleaningConfig(
     val tasks: List<CleaningTask> = emptyList(),
-    val selectedTool: CleaningTool = CleaningTool.VACUUM,
 ) {
     val isEmpty: Boolean get() = tasks.isEmpty()
     val totalTargets: Int get() = tasks.sumOf { it.targetCount }
+
+    /** 根据区域获取对应工具；找不到时回退吸尘器。 */
+    fun toolForZone(zone: CleaningZone): CleaningTool =
+        tasks.find { it.zone == zone }?.tool ?: CleaningTool.VACUUM
+
+    /** 主工具：取第一个任务的工具作为默认光标。 */
+    val primaryTool: CleaningTool get() = tasks.firstOrNull()?.tool ?: CleaningTool.VACUUM
 }
