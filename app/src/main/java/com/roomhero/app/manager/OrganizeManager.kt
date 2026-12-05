@@ -58,6 +58,12 @@ private val CONTAINER_SPECS = listOf(
         containerColor = Color4(0.25f, 0.60f, 0.30f, 0.90f),
         size = Vector3(0.22f, 0.14f, 0.22f), // 玩具箱
     ),
+    ContainerSpec(
+        label = "Clothes",
+        itemColor = Color4(0.90f, 0.40f, 0.70f, 0.95f),
+        containerColor = Color4(0.70f, 0.30f, 0.55f, 0.90f),
+        size = Vector3(0.30f, 0.04f, 0.20f), // 衣柜抽屉层板
+    ),
 )
 
 private data class ContainerSpec(
@@ -97,6 +103,7 @@ data class OrganizeItem(
     val color: Color4,
     val currentEntity: Entity,
     val targetEntity: Entity,
+    val guidanceEntity: Entity? = null,
     var isPlaced: Boolean = false,
     var isGrabbed: Boolean = false,
 )
@@ -221,6 +228,8 @@ object OrganizeManager {
             max >= 0.12f && min <= 0.04f -> "Charger"
             // 近似立方体且较小 → 杯子
             max in 0.05f..0.14f && mid in 0.05f..0.14f -> "Cup"
+            // 柔软/较薄且面积较大 → 衣服（T恤、围巾等）
+            max in 0.18f..0.45f && mid in 0.12f..0.35f && min <= 0.06f -> "Clothes"
             // 其他 → 玩具/杂物
             else -> "Toy"
         }
@@ -387,7 +396,7 @@ object OrganizeManager {
             root.addChild(itemEntity)
 
             // 目标位置：基线位置 > 默认容器位置 > 当前位置前方
-            val targetPos = item.targetPosition ?: findContainerPosition(item.containerLabel, item.currentPosition)
+            val targetPos = item.targetPosition ?: findContainerPosition(item.label, item.containerLabel, item.currentPosition)
 
             val targetMesh = MeshResource.createBox(spec.size, 0.01f) ?: return@forEachIndexed
             val targetEntity = Entity().apply {
@@ -408,6 +417,14 @@ object OrganizeManager {
             )
             root.addChild(tagEntity)
 
+            // 衣服或目标较远时，生成导航指引线
+            val showGuidance = spec.label == "Clothes" || horizontalDistance(item.currentPosition, targetPos) > 0.4f
+            val guidanceEntity = if (showGuidance) {
+                val line = createGuidanceLine(item.currentPosition, targetPos, spec.containerColor)
+                root.addChild(line)
+                line
+            } else null
+
             items.add(
                 OrganizeItem(
                     id = index,
@@ -415,17 +432,18 @@ object OrganizeManager {
                     color = color,
                     currentEntity = itemEntity,
                     targetEntity = targetEntity,
+                    guidanceEntity = guidanceEntity,
                 ),
             )
         }
     }
 
-    private fun findContainerPosition(containerLabel: String?, fallback: Vector3): Vector3 {
-        // 尝试找到对应语义的家具位置
-        val semantic = when (containerLabel) {
-            "衣柜", "Cabinet" -> SemanticLabelType.CABINET
-            "书架", "Shelf" -> SemanticLabelType.CABINET
-            "桌面", "Table" -> SemanticLabelType.TABLE
+    private fun findContainerPosition(label: String, containerLabel: String?, fallback: Vector3): Vector3 {
+        // 衣服类物品优先找衣柜/柜子
+        val semantic = when {
+            label == "Clothes" || containerLabel == "衣柜" || containerLabel == "Cabinet" -> SemanticLabelType.CABINET
+            containerLabel == "书架" || containerLabel == "Shelf" -> SemanticLabelType.CABINET
+            containerLabel == "桌面" || containerLabel == "Table" -> SemanticLabelType.TABLE
             else -> null
         }
         val container = semantic?.let {
@@ -492,10 +510,72 @@ object OrganizeManager {
         items.forEach {
             it.currentEntity.destroy()
             it.targetEntity.destroy()
+            it.guidanceEntity?.destroy()
         }
         items.clear()
         tableParent?.destroy()
         tableParent = null
+    }
+
+    /**
+     * 创建从 [from] 指向 [to] 的导航虚线/半透明圆柱。
+     * 用于衣服等需要引导到衣柜的物品。
+     */
+    private fun createGuidanceLine(from: Vector3, to: Vector3, color: Color4): Entity {
+        val direction = to - from
+        val length = kotlin.math.sqrt(direction.x * direction.x + direction.y * direction.y + direction.z * direction.z)
+        if (length < 0.01f) return Entity()
+
+        val cylinder = MeshResource.createCylinder(0.008f, length)
+            ?: MeshResource.createBox(Vector3(0.008f, length, 0.008f), 0f)
+            ?: return Entity()
+
+        val material = UnlitMaterial.create().apply {
+            setBaseColor(color)
+            setOpacity(0.55f)
+        }
+
+        val mid = Vector3((from.x + to.x) / 2f, (from.y + to.y) / 2f, (from.z + to.z) / 2f)
+        val rotation = lookRotation(direction)
+
+        return Entity().apply {
+            components.set(ModelComponent(cylinder, material))
+            components[TransformComponent::class.java]?.apply {
+                position = mid
+                quaternion = rotation
+            }
+        }
+    }
+
+    /**
+     * 让圆柱体沿 [direction] 方向旋转的对齐四元数。
+     */
+    private fun lookRotation(direction: Vector3): Quat {
+        val up = Vector3(0f, 1f, 0f)
+        val dir = direction.normalized()
+        val axis = Vector3(
+            up.y * dir.z - up.z * dir.y,
+            up.z * dir.x - up.x * dir.z,
+            up.x * dir.y - up.y * dir.x,
+        )
+        val dot = up.x * dir.x + up.y * dir.y + up.z * dir.z
+        val angle = kotlin.math.acos(dot.coerceIn(-1f, 1f))
+        if (axis.length() < 0.001f) return Quat.identity()
+        val radians = angle
+        val half = radians / 2f
+        val s = kotlin.math.sin(half)
+        val len = kotlin.math.sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z)
+        return Quat(
+            axis.x / len * s,
+            axis.y / len * s,
+            axis.z / len * s,
+            kotlin.math.cos(half),
+        )
+    }
+
+    private fun Vector3.normalized(): Vector3 {
+        val len = length()
+        return if (len > 0.001f) Vector3(x / len, y / len, z / len) else this
     }
 
     private fun createTag(spec: ContainerSpec): Entity {
