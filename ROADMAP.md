@@ -69,6 +69,7 @@
 - [x] **ProfileWindow**：健身环风格档案窗口，显示累计/本次/历史/肌肉
 - [x] GameHUDWindow 成就解锁提示：游戏结束阶段显示新解锁成就列表，5 秒后自动消失
 - [x] **清洁光轨效果**：`VacuumTrailManager` 维护 30 个轨迹点，按吸尘器/洗地机/抹布工具类型着色，对象池复用 Entity，每帧更新 scale/opacity
+- [x] **成就解锁动画提示**：`GameHUDWindow` 监听 `AchievementManager.newUnlocks`，新成就以缩放动画弹出，5 秒后自动消失，任意阶段可见
 - [x] **多窗口 SpatialUI 2.0**：`Main.kt` 注册 HUD / Achievements / Help / Settings / Profile / FurnitureLibrary / DailyChallenges 七个辅助 `WindowContainer`；`GameStage` 启动时全部打开；HUD 内提供对应按钮重新打开窗口
 - [x] **SettingsManager**：音效开关、粒子密度、游戏时长、性能 HUD 显示、**Emulator Demo Mode**，SharedPreferences 持久化
 - [x] **Furniture Library**：家具库窗口 + `FurnitureManager.spawnProceduralFurniture()`，可选择 9 种程序化家具生成到光标前方
