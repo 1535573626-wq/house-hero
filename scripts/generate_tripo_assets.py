@@ -12,8 +12,10 @@
 预算：18 个基础模型，每个约 25-50 积分，总计约 450-900 积分（远低于 5000 积分上限）。
 """
 
+import argparse
 import json
 import os
+import socket
 import sys
 import time
 import urllib.request
@@ -23,6 +25,12 @@ from pathlib import Path
 # Tripo v3 全球端点（国内账号通常也适用）
 BASE_URL = os.environ.get("TRIPO_API_ENDPOINT", "https://openapi.tripo3d.ai/v3")
 TOKEN = os.environ.get("TRIPO_API_TOKEN", "")
+
+# 网络超时（秒）：当前开发环境可能无法直连 Tripo，缩短超时避免长时间挂起
+API_TIMEOUT = int(os.environ.get("TRIPO_API_TIMEOUT", "10"))
+DOWNLOAD_TIMEOUT = int(os.environ.get("TRIPO_DOWNLOAD_TIMEOUT", "30"))
+POLL_INTERVAL = 3
+MAX_RETRIES = int(os.environ.get("TRIPO_MAX_RETRIES", "2"))
 
 # 输出目录：Android assets/tripo/
 SCRIPT_DIR = Path(__file__).parent.resolve()
@@ -68,7 +76,7 @@ MODELS = [
 ]
 
 
-def api_request(path, method="GET", data=None):
+def api_request(path, method="GET", data=None, retries=MAX_RETRIES):
     url = f"{BASE_URL}{path}"
     headers = {
         "Authorization": f"Bearer {TOKEN}",
@@ -79,9 +87,18 @@ def api_request(path, method="GET", data=None):
         body = json.dumps(data).encode("utf-8")
         headers["Content-Type"] = "application/json"
 
-    req = urllib.request.Request(url, data=body, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    last_error = None
+    for attempt in range(retries + 1):
+        try:
+            req = urllib.request.Request(url, data=body, headers=headers, method=method)
+            with urllib.request.urlopen(req, timeout=API_TIMEOUT) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except (urllib.error.URLError, socket.timeout, TimeoutError) as e:
+            last_error = e
+            print(f"  网络请求失败（尝试 {attempt + 1}/{retries + 1}）: {e}")
+            if attempt < retries:
+                time.sleep(1)
+    raise RuntimeError(f"无法连接 Tripo API ({url}): {last_error}")
 
 
 def create_task(prompt):
@@ -96,33 +113,51 @@ def create_task(prompt):
 def poll_task(task_id, timeout=180):
     deadline = time.time() + timeout
     while time.time() < deadline:
-        resp = api_request(f"/tasks/{task_id}")
+        try:
+            resp = api_request(f"/tasks/{task_id}")
+        except RuntimeError as e:
+            print(f"  轮询任务状态失败: {e}，{POLL_INTERVAL} 秒后重试...")
+            time.sleep(POLL_INTERVAL)
+            continue
         data = resp.get("data", {})
         status = data.get("status", "").lower()
         if status in ("success", "completed"):
             return data["output"]["model_url"]
         if status in ("failed", "error", "cancelled"):
             raise RuntimeError(f"任务失败: {resp}")
-        print(f"  任务 {task_id} 状态: {status}，等待 3 秒...")
-        time.sleep(3)
+        print(f"  任务 {task_id} 状态: {status}，等待 {POLL_INTERVAL} 秒...")
+        time.sleep(POLL_INTERVAL)
     raise TimeoutError("任务轮询超时")
 
 
 def download(url, output_path):
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {TOKEN}"})
-    with urllib.request.urlopen(req, timeout=120) as resp:
+    with urllib.request.urlopen(req, timeout=DOWNLOAD_TIMEOUT) as resp:
         output_path.write_bytes(resp.read())
 
 
 def main():
-    if not TOKEN:
-        print("错误：请设置环境变量 TRIPO_API_TOKEN")
-        print("例如：export TRIPO_API_TOKEN=你的_token")
-        sys.exit(1)
+    parser = argparse.ArgumentParser(description="批量生成 House Hero 所需 Tripo 3D 模型")
+    parser.add_argument("--dry-run", action="store_true", help="只打印生成清单，不调用 API")
+    args = parser.parse_args()
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     print(f"输出目录: {OUTPUT_DIR}")
-    print(f"预计消耗积分: 约 {len(MODELS) * 25}-{len(MODELS) * 50}（仅供参考）\n")
+    print(f"API 端点: {BASE_URL}")
+    print(f"预计消耗积分: 约 {len(MODELS) * 25}-{len(MODELS) * 50}（仅供参考）")
+    print(f"网络超时: API={API_TIMEOUT}s, 下载={DOWNLOAD_TIMEOUT}s\n")
+
+    if args.dry_run:
+        print("--dry-run 模式，不调用 API")
+        for idx, model in enumerate(MODELS, 1):
+            print(f"[{idx}/{len(MODELS)}] {model['id']}: {model['prompt']}")
+        return
+
+    if not TOKEN:
+        print("错误：请设置环境变量 TRIPO_API_TOKEN")
+        print("例如：export TRIPO_API_TOKEN=你的_token")
+        print("文档：https://developers.tripo3d.ai/zh")
+        sys.exit(1)
 
     success = 0
     failed = 0
@@ -147,6 +182,8 @@ def main():
 
     print(f"\n完成: 成功 {success}/{len(MODELS)}, 失败 {failed}")
     if failed > 0:
+        print("\n提示：如果全部失败且提示连接超时，请检查当前网络是否能访问 Tripo API 端点。")
+        print("可尝试切换网络、使用代理，或在另一台能访问 openapi.tripo3d.ai 的机器上运行此脚本。")
         sys.exit(2)
 
 
