@@ -66,7 +66,8 @@
 - [x] TripoClient 占位：无 token 时返回程序化五角星 mesh；token 已注入 `BuildConfig`
 - [x] AchievementManager：本地成就与统计系统，11 个成就，SharedPreferences 持久化
 - [x] **ProfileManager 健身档案**：卡路里估算、肌肉群激活、经验值、历史记录、体重设置
-- [x] **ProfileWindow**：健身环风格档案窗口，显示累计/本次/历史/肌肉
+- [x] **ProfileWindow**：健身环风格档案窗口，显示累计/本次/历史/肌肉；新增 Canvas 人体肌肉发光图，激活肌肉随时间脉冲发光
+- [x] **成就解锁动画提示**：`GameHUDWindow` 监听 `AchievementManager.newUnlocks`，新成就以缩放动画弹出，5 秒后自动消失，任意阶段可见
 - [x] GameHUDWindow 成就解锁提示：游戏结束阶段显示新解锁成就列表，5 秒后自动消失
 - [x] **清洁光轨效果**：`VacuumTrailManager` 维护 30 个轨迹点，按吸尘器/洗地机/抹布工具类型着色，对象池复用 Entity，每帧更新 scale/opacity
 - [x] **成就解锁动画提示**：`GameHUDWindow` 监听 `AchievementManager.newUnlocks`，新成就以缩放动画弹出，5 秒后自动消失，任意阶段可见
