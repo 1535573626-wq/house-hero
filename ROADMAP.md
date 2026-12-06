@@ -60,7 +60,7 @@
 - [x] PerformanceManager：FPS / 帧时间 / 活跃实体数 / 估算 DrawCall / 估算三角面，HUD 实时显示
 - [x] GameStateManager：阶段机（Config / Scanning / Ready / Playing / Finished）+ 计分/倒计时/XP
 - [x] CleaningTaskManager：清洁模式区域/污渍/工具配置管理
-- [x] GameHUDWindow：SpatialUI 悬浮面板，显示模式选择、清洁配置、整理配置、计时、分数、进度
+- [x] GameHUDWindow：SpatialUI 悬浮面板，显示模式选择、清洁配置、整理配置、计时、分数、进度；配置/结束阶段也可切换模式
 - [x] RewardManager：对象池复用奖励 Entity；Tripo 奖杯并发生成；生成中显示旋转 loading 占位；API 不可用时回退程序化五角星；**已修复材质被 SDK 关闭后 setBaseColor 崩溃**
 - [x] ProceduralRewards：保留复合 3D 奖杯/奖牌生成工具，当前 RewardManager 使用更稳定的五角星兜底
 - [x] TripoClient 占位：无 token 时返回程序化五角星 mesh；token 已注入 `BuildConfig`
