@@ -102,8 +102,8 @@ fun WindowContainerScope.GameHUDWindow() {
                 }
             }
 
-            // 模式选择（仅在未扫描/就绪阶段显示）
-            if (gameState.phase == GamePhase.Scanning || gameState.phase == GamePhase.Ready) {
+            // 模式选择：配置、扫描、就绪、结束阶段都可以切换模式，无需重启应用
+            if (gameState.phase != GamePhase.Playing) {
                 ModeSelector(currentMode = gameState.mode)
             }
 
