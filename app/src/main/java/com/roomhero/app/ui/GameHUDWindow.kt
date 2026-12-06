@@ -473,6 +473,14 @@ private fun OrganizeHUD(
             Text(text = "整理进度: ${gameState.progressPercent}%", fontSize = 28.sp)
             val remaining = gameState.totalTargets - gameState.completedTargets
             Text(text = "剩余: $remaining", fontSize = 24.sp)
+            val combo = com.roomhero.app.manager.OrganizeManager.currentCombo()
+            if (combo > 1) {
+                Text(
+                    text = "🔥 连击 x$combo",
+                    fontSize = 30.sp,
+                    color = AppTheme.organizePrimary,
+                )
+            }
         }
         GamePhase.Finished -> {
             WorkoutSummaryCard(gameState = gameState)

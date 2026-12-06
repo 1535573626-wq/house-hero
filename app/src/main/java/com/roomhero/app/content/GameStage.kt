@@ -300,8 +300,10 @@ private fun OrganizeModeStage() {
                             val cursorPos = VacuumManager.currentPosition
                             val organized = OrganizeManager.checkPlacement(cursorPos)
                             if (organized > 0) {
+                                val combo = OrganizeManager.currentCombo()
+                                val xp = organized * (15 + (combo - 1) * 5)
                                 GameStateManager.addScore(organized)
-                                GameStateManager.addXp(organized * 15)
+                                GameStateManager.addXp(xp)
                                 ProfileManager.addActivityCalories(organized, AppMode.Organize)
                                 if (OrganizeManager.remainingCount() == 0) {
                                     GameStateManager.finishGame()

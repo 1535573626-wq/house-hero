@@ -123,6 +123,13 @@ object OrganizeManager {
     private val items = mutableListOf<OrganizeItem>()
     private var tableParent: Entity? = null
 
+    private const val COMBO_TIMEOUT_MS = 2500L
+    private const val BASE_ORGANIZE_XP = 15
+    private const val COMBO_XP_BONUS = 5
+
+    private var comboCount = 0
+    private var lastPlaceTime = 0L
+
     private val itemMesh by lazy {
         MeshResource.createBox(Vector3(ITEM_SIZE), 0f)
     }
@@ -529,6 +536,12 @@ object OrganizeManager {
                 if (horizontalDistance(cursorPos, targetPos) <= PLACE_RADIUS) {
                     item.isPlaced = true
                     item.isGrabbed = false
+                    // 连击：超时重置，连续放置叠加奖励
+                    val now = System.currentTimeMillis()
+                    if (now - lastPlaceTime > COMBO_TIMEOUT_MS) comboCount = 0
+                    comboCount++
+                    lastPlaceTime = now
+
                     // 对齐到目标框并播放音效 + 高亮脉冲
                     item.currentEntity.components[TransformComponent::class.java]?.position = targetPos
                     FeedbackManager.playPlaceSuccess(targetPos)
@@ -547,6 +560,18 @@ object OrganizeManager {
     fun totalCount(): Int = items.size
     fun remainingCount(): Int = items.count { !it.isPlaced }
 
+    /** 当前整理连击数。 */
+    fun currentCombo(): Int = comboCount
+
+    /** 根据当前连击计算本次放置应得的经验值。 */
+    fun xpForNextPlacement(): Int = BASE_ORGANIZE_XP + (comboCount.coerceAtLeast(1) - 1) * COMBO_XP_BONUS
+
+    /** 重置连击，游戏结束/切换模式时调用。 */
+    fun resetCombo() {
+        comboCount = 0
+        lastPlaceTime = 0
+    }
+
     fun reset() {
         items.forEach {
             it.currentEntity.destroy()
@@ -557,6 +582,7 @@ object OrganizeManager {
         items.clear()
         tableParent?.destroy()
         tableParent = null
+        resetCombo()
     }
 
     /**
