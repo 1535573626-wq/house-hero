@@ -9,6 +9,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,7 +117,7 @@ fun WindowContainerScope.GameHUDWindow() {
             }
 
             HandGestureHint(gameState)
-            AchievementToast(newUnlocks, gameState.phase == GamePhase.Finished)
+            AchievementToast(newUnlocks)
 
             if (settings.showPerfHud) {
                 Text(
@@ -527,24 +530,37 @@ private fun FurnitureHUD(
 }
 
 @Composable
-private fun AchievementToast(newUnlocks: List<Achievement>, visible: Boolean) {
-    if (!visible || newUnlocks.isEmpty()) return
+private fun AchievementToast(newUnlocks: List<Achievement>) {
+    val visible = newUnlocks.isNotEmpty()
 
     LaunchedEffect(newUnlocks) {
-        delay(5000)
-        AchievementManager.consumeNewUnlocks()
+        if (newUnlocks.isNotEmpty()) {
+            delay(5000)
+            AchievementManager.consumeNewUnlocks()
+        }
     }
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.padding(top = 16.dp),
+    AnimatedVisibility(
+        visible = visible,
+        enter = scaleIn(initialScale = 0.5f),
+        exit = scaleOut(targetScale = 0.5f),
     ) {
-        Text(text = "新成就解锁", fontSize = 28.sp)
-        newUnlocks.forEach { achievement ->
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(top = 16.dp),
+        ) {
             Text(
-                text = "${achievement.title} — ${achievement.description}",
-                fontSize = 20.sp,
+                text = "🏆 新成就解锁",
+                fontSize = 30.sp,
+                color = AppTheme.organizePrimary,
             )
+            newUnlocks.forEach { achievement ->
+                Text(
+                    text = "${achievement.title} — ${achievement.description}",
+                    fontSize = 22.sp,
+                    color = AppTheme.neutral,
+                )
+            }
         }
     }
 }
