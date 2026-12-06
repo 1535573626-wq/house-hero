@@ -1,10 +1,13 @@
 package com.roomhero.app.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -12,9 +15,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.tween
 import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
@@ -93,6 +102,7 @@ fun WindowContainerScope.ProfileWindow() {
                     color = AppTheme.cleanPrimary,
                 )
                 MuscleGlowRow(currentMuscles)
+                MuscleBodyMap(currentMuscles)
             }
 
             // 各模式累计时长
@@ -281,4 +291,138 @@ private fun formatMinutes(seconds: Int): String {
 
 private fun formatDate(timestamp: Long): String {
     return SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
+}
+
+/**
+ * 健身环风格的人体肌肉激活图。
+ *
+ * 用简单几何图形画出一个正面人体轮廓，当前激活的肌肉群会发光脉冲，
+ * 让用户直观看到本次家务锻炼到了哪些部位。
+ */
+@Composable
+private fun MuscleBodyMap(muscles: Set<MuscleGroup>) {
+    val pulse by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(800),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "musclePulse",
+    )
+
+    Canvas(
+        modifier = Modifier
+            .width(220.dp)
+            .height(320.dp)
+            .padding(16.dp),
+    ) {
+        val width = size.width
+        val height = size.height
+        val centerX = width / 2f
+        val headRadius = width * 0.12f
+        val headCenter = Offset(centerX, height * 0.12f)
+
+        // 头部
+        drawCircle(
+            color = AppTheme.neutral.copy(alpha = 0.6f),
+            radius = headRadius,
+            center = headCenter,
+            style = Stroke(width = 4f),
+        )
+
+        // 躯干
+        val torsoTop = headCenter.y + headRadius + height * 0.05f
+        val torsoBottom = height * 0.58f
+        drawLine(
+            color = AppTheme.neutral.copy(alpha = 0.5f),
+            start = Offset(centerX - width * 0.18f, torsoTop),
+            end = Offset(centerX - width * 0.14f, torsoBottom),
+            strokeWidth = 4f,
+        )
+        drawLine(
+            color = AppTheme.neutral.copy(alpha = 0.5f),
+            start = Offset(centerX + width * 0.18f, torsoTop),
+            end = Offset(centerX + width * 0.14f, torsoBottom),
+            strokeWidth = 4f,
+        )
+
+        // 手臂
+        drawLine(
+            color = AppTheme.neutral.copy(alpha = 0.5f),
+            start = Offset(centerX - width * 0.18f, torsoTop + height * 0.04f),
+            end = Offset(centerX - width * 0.38f, torsoTop + height * 0.22f),
+            strokeWidth = 4f,
+        )
+        drawLine(
+            color = AppTheme.neutral.copy(alpha = 0.5f),
+            start = Offset(centerX + width * 0.18f, torsoTop + height * 0.04f),
+            end = Offset(centerX + width * 0.38f, torsoTop + height * 0.22f),
+            strokeWidth = 4f,
+        )
+
+        // 腿
+        drawLine(
+            color = AppTheme.neutral.copy(alpha = 0.5f),
+            start = Offset(centerX - width * 0.12f, torsoBottom),
+            end = Offset(centerX - width * 0.14f, height * 0.92f),
+            strokeWidth = 4f,
+        )
+        drawLine(
+            color = AppTheme.neutral.copy(alpha = 0.5f),
+            start = Offset(centerX + width * 0.12f, torsoBottom),
+            end = Offset(centerX + width * 0.14f, height * 0.92f),
+            strokeWidth = 4f,
+        )
+
+        // 肌肉群光点
+        val musclePositions = mapOf(
+            MuscleGroup.SHOULDERS to listOf(
+                Offset(centerX - width * 0.22f, torsoTop + height * 0.02f),
+                Offset(centerX + width * 0.22f, torsoTop + height * 0.02f),
+            ),
+            MuscleGroup.ARMS to listOf(
+                Offset(centerX - width * 0.32f, torsoTop + height * 0.13f),
+                Offset(centerX + width * 0.32f, torsoTop + height * 0.13f),
+            ),
+            MuscleGroup.BACK to listOf(
+                Offset(centerX, torsoTop + height * 0.08f),
+            ),
+            MuscleGroup.CORE to listOf(
+                Offset(centerX, torsoTop + height * 0.18f),
+            ),
+            MuscleGroup.LEGS to listOf(
+                Offset(centerX - width * 0.13f, torsoBottom + height * 0.18f),
+                Offset(centerX + width * 0.13f, torsoBottom + height * 0.18f),
+            ),
+        )
+
+        musclePositions.forEach { (muscle, positions) ->
+            val active = muscle in muscles
+            val baseColor = when (muscle) {
+                MuscleGroup.ARMS -> AppTheme.cleanPrimary
+                MuscleGroup.SHOULDERS -> AppTheme.cleanSecondary
+                MuscleGroup.BACK -> AppTheme.organizePrimary
+                MuscleGroup.CORE -> AppTheme.organizeSecondary
+                MuscleGroup.LEGS -> AppTheme.furniturePrimary
+            }
+            val color = if (active) baseColor else AppTheme.neutral.copy(alpha = 0.25f)
+            val glowRadius = if (active) width * 0.055f * (0.85f + 0.15f * pulse) else width * 0.04f
+            val coreRadius = if (active) width * 0.035f else width * 0.025f
+
+            positions.forEach { pos ->
+                if (active) {
+                    drawCircle(
+                        color = color.copy(alpha = 0.35f),
+                        radius = glowRadius,
+                        center = pos,
+                    )
+                }
+                drawCircle(
+                    color = color,
+                    radius = coreRadius,
+                    center = pos,
+                )
+            }
+        }
+    }
 }
