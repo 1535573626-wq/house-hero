@@ -49,7 +49,7 @@
 - [x] **清洁模式 2.0**：多区域多选（地面/沙发/桌面/玻璃/墙面），每个区域可独立设置污渍类型，按区域自动匹配清洁工具，游戏中光标跨区时自动切换工具
 - [x] **多表面污渍生成**：DirtManager 根据区域在真实地面/桌面/沙发/玻璃/墙面上生成对应污渍，每种污渍独立 mesh/颜色/LOD
 - [x] **Tripo assets 管道**：`TripoModelCatalog` 分类目录 + `assets/tripo/` 预置加载 + `TripoClient.generateCategory()`
-- [x] **整理模式 2.0**：`RoomBaselineManager` 扫描整洁基线；后续自动检测乱放物品并生成目标虚线框；支持真实桌面物体 mesh；衣服类物品生成导航指引线至衣柜
+- [x] **整理模式 2.0**：`RoomBaselineManager` 扫描整洁基线；后续自动检测乱放物品并生成目标虚线框；支持真实桌面物体 mesh；2.5 秒内连续放置触发连击加成；衣服类物品生成导航指引线至衣柜
 - [x] RoomSurfaceManager：启动 PlaneTracking + MeshTracking，等待地面/桌面/真实家具 mesh，fallback 虚拟表面
 - [x] DirtManager：在地面上生成彩色派对彩带，HMD 光标靠近清除；支持按污渍类型切换颜色
 - [x] OrganizeManager：优先扫描真实桌面上小物体 mesh，加载真实 mesh 作为待整理物品；未扫描到时回退预设方块；按物体尺寸智能推断收纳类别
