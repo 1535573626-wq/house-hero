@@ -1,7 +1,7 @@
 # House Hero — 项目全景与进度
 
 > 交互备忘：切换对话后快速恢复上下文用。目标、已做、未做、下一步都在这里。  
-> 更新时间：2026-12-05（清洁配置 2.0 + 整理基线/衣柜导航 + 健身档案/结算页 + 程序化奖励兜底已上线）
+> 更新时间：2026-12-06（修复奖励生成材质关闭崩溃 + Emulator Demo Mode + 窗口关闭优化）
 
 ## 1. 一句话创意
 
@@ -21,7 +21,7 @@
 | **Spatial Audio** | 清洁成功、放置成功、游戏结束 3D 音效 | ✅ 已用 |
 | **Physics (RigidBody/Collision)** | 早期 Furniture 模式：抓起、释放、重力碰撞 | ✅ 已用；当前自由整理改为 Kinematic 无重力，更贴合“试摆”场景 |
 | **Spatial ML / Sense Mesh** | 整理模式：用 MeshTrackingManager 语义 TABLE 对齐真实桌面；家具模式：**加载真实家具 mesh 生成线框占位模型**；整洁基线扫描与乱放检测 | ✅ 已用 |
-| **Tripo 3D 生成** | 游戏结束后按分数生成 3D 奖杯/奖励模型；整理模式目标收纳容器；家具模式预置模型库 | 🟡 v3 接口已接 + 本地缓存；当前环境无法直连 `.ai`，需在真机/可联网环境验证 |
+| **Tripo 3D 生成** | 游戏结束后按分数生成 3D 奖杯/奖励模型；整理模式目标收纳容器；家具模式预置模型库 | 🟡 v3 接口已接 + HEAD 可达性探测 + 本地缓存；当前环境无法直连 `.ai`，程序化五角星兜底保证 Emulator 不崩溃 |
 | **Spatial Anchor / Persistence** | 保存房间布局、家具位置、整洁基线，下次进应用恢复 | ✅ 已用 |
 | **Spatial Video / Passthrough VFX** | 三种模式教程视频、帮助面板通用教程、彩带雨粒子 | ✅ 已用 |
 | **Animation** | 奖励奖杯旋转浮动、成功反馈缩放动画、UI 过渡 | ✅ 已用 |
@@ -61,15 +61,15 @@
 - [x] GameStateManager：阶段机（Config / Scanning / Ready / Playing / Finished）+ 计分/倒计时/XP
 - [x] CleaningTaskManager：清洁模式区域/污渍/工具配置管理
 - [x] GameHUDWindow：SpatialUI 悬浮面板，显示模式选择、清洁配置、整理配置、计时、分数、进度
-- [x] RewardManager：对象池复用奖励 Entity/Material；Tripo 奖杯并发生成；生成中显示旋转 loading 占位
-- [x] ProceduralRewards：Tripo API 不可用时自动生成复合 3D 奖杯/金牌/铜牌/彩带堆，保证结算奖励始终可用
+- [x] RewardManager：对象池复用奖励 Entity；Tripo 奖杯并发生成；生成中显示旋转 loading 占位；API 不可用时回退程序化五角星；**已修复材质被 SDK 关闭后 setBaseColor 崩溃**
+- [x] ProceduralRewards：保留复合 3D 奖杯/奖牌生成工具，当前 RewardManager 使用更稳定的五角星兜底
 - [x] TripoClient 占位：无 token 时返回程序化五角星 mesh；token 已注入 `BuildConfig`
 - [x] AchievementManager：本地成就与统计系统，11 个成就，SharedPreferences 持久化
 - [x] **ProfileManager 健身档案**：卡路里估算、肌肉群激活、经验值、历史记录、体重设置
 - [x] **ProfileWindow**：健身环风格档案窗口，显示累计/本次/历史/肌肉
 - [x] GameHUDWindow 成就解锁提示：游戏结束阶段显示新解锁成就列表，5 秒后自动消失
 - [x] **多窗口 SpatialUI 2.0**：`Main.kt` 注册 HUD / Achievements / Help / Settings / Profile / FurnitureLibrary / DailyChallenges 七个辅助 `WindowContainer`；`GameStage` 启动时全部打开；HUD 内提供对应按钮重新打开窗口
-- [x] **SettingsManager**：音效开关、粒子密度、游戏时长、性能 HUD 显示，SharedPreferences 持久化
+- [x] **SettingsManager**：音效开关、粒子密度、游戏时长、性能 HUD 显示、**Emulator Demo Mode**，SharedPreferences 持久化
 - [x] **Furniture Library**：家具库窗口 + `FurnitureManager.spawnProceduralFurniture()`，可选择 9 种程序化家具生成到光标前方
 - [x] **Daily Challenges**：每日 5 个挑战目标（清洁/整理/活跃/空间规划/布局保存），跨天自动刷新，游戏事件自动累计
 - [x] **UI 视觉统一**：三模式主题色（清洁=暖橙、整理=青蓝、家具=自然绿）、阶段标题、模式按钮高亮
@@ -134,9 +134,10 @@
    - ✅ DirtManager 材质共享 + 空间分区
    - ✅ DirtManager 距离 LOD
    - ✅ DirtManager 分帧生成彩带
-   - ✅ RewardManager 对象池复用 Entity/Material
+   - ✅ RewardManager 对象池复用 Entity；每次生成新建 Material，避免 SDK 关闭旧材质导致崩溃
    - ✅ Tripo 模型并发生成 + 生成中旋转 loading 占位
    - ✅ Emulator 演示优化：PerformanceManager 250ms 刷新、默认关闭 perf HUD、按需打开辅助窗口、污渍上限 120、结束粒子 400
+   - ✅ **Emulator Demo Mode**：设置面板开启后污渍上限降至 30、跳过 Tripo 网络请求、使用程序化奖励，显著降低模拟器负载与崩溃概率
    - 🟡 大房间下的 mesh LOD / 平面管理待补
 
 11. **把官网 Samples 中尚未用到的能力补全**
@@ -158,8 +159,9 @@
 - [ ] **无真机** → 当前全部验证在 PICO Emulator 完成；手部追踪、SpatialML 真实物体识别、Tripo 真实 API 调用、真机性能数据都需在真机上确认
 - [x] **Hand Tracking 权限在 Emulator 未生效** → 已确认是 Emulator 系统限制，真机 manifest 权限已声明，需真机验证
 - [x] **Android SDK Platform 37 警告** → 已通过 `android.suppressUnsupportedCompileSdk=37.0` 绕过，不影响运行
-- [x] **Tripo API 尚未真实调用** → v3 接口已接；当前环境无法直连 `openapi.tripo3d.ai`，但已用程序化复合奖杯兜底，不阻塞 Emulator 演示
+- [x] **Tripo API 尚未真实调用** → v3 接口已接 + HEAD 可达性探测；当前环境无法直连 `openapi.tripo3d.ai`，已用程序化五角星兜底，不阻塞 Emulator 演示
 - [x] **Release APK 构建** → 已通过 debug keystore 成功构建 release APK
+- [ ] **SpatialPack metadata 警告** → 启动日志报 `cannot set both pico.spatial.windowcontainer.id and pico.spatial.stage.id`，来自 SDK manifest 合并，不影响运行，可在真机确认
 
 ## 7. 下一步（基于比赛评分标准与官方资源）
 
