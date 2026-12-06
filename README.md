@@ -11,7 +11,7 @@
 
 | 模式 | 玩法 | 真实空间交互 |
 |---|---|---|
-| **清洁模式** | 多选区域（地面/沙发/桌面/玻璃/墙面），每个区域可独立设置污渍类型（灰尘/落叶/泥巴/水渍/岩浆/彩带），系统按区域自动匹配吸尘器/洗地机/抹布，光标移动时自动切换工具 | 真实地面/沙发/桌面/玻璃/墙面平面；不同污渍使用不同 mesh/颜色；LOD；空间音效；成功粒子 |
+| **清洁模式** | 多选区域（地面/沙发/桌面/玻璃/墙面），每个区域可独立设置污渍类型（灰尘/落叶/泥巴/水渍/岩浆/彩带），系统按区域自动匹配吸尘器/洗地机/抹布，光标移动时自动切换工具，留下彩色清洁光轨 | 真实地面/沙发/桌面/玻璃/墙面平面；不同污渍使用不同 mesh/颜色；LOD；空间音效；成功粒子；工具轨迹 |
 | **整理模式** | 先扫描“整洁基线”，之后自动识别乱放物品并拖回原位；衣服类物品生成衣柜光柱与动态导航线 | 真实桌面 mesh / 真实物体 mesh 识别 / 智能分类标签 / 目标虚线框 / 导航指引线 / 衣柜信标 |
 | **摆家具** | 抓起家具占位模型试摆新布局 | 真实家具 mesh / 线框 ghost / 碰撞警告 / 布局持久化 |
 
@@ -51,6 +51,7 @@
 - **整理模式衣柜导航**：衣服类物品被拿起时，实时生成一条指向衣柜的动态导航线，并在衣柜位置显示垂直光柱信标。
 - **大厅健身速览**：Welcome Space 直接展示累计卡路里/经验/时长/锻炼次数，像健身环一样激励用户。
 - **随时切换模式**：主 HUD 在配置/扫描/就绪/结束阶段均显示模式选择器，无需重启应用即可在清洁、整理、摆家具之间切换。
+- **清洁光轨效果**：吸尘器/洗地机/抹布在真实空间中移动时留下 30 个半透明发光轨迹点，随时间淡出缩小，增强 MR 清洁的空间存在感与爽快感；使用对象池复用 Entity，不增加额外 DrawCall。
 
 ## 性能优化亮点
 
@@ -95,7 +96,7 @@ app/src/main/java/com/roomhero/app/
 │                      #  RewardManager / PerformanceManager / AchievementManager /
 │                      #  SettingsManager / ChallengeManager / WelcomeController /
 │                      #  RoomBaselineManager / CleaningTaskManager / ProfileManager /
-│                      #  ProceduralRewards
+│                      #  VacuumTrailManager / ProceduralRewards
 ├── ui/                # GameHUDWindow / WelcomeWindow / AchievementWindow /
 │                      #  DailyChallengesWindow / FurnitureLibraryWindow /
 │                      #  SettingsWindow / HelpWindow / SpatialVideoWindow /

@@ -14,7 +14,7 @@
 | 模块 | 状态 | 说明 |
 |---|---|---|
 | 项目骨架（Kotlin + Compose + Spatial SDK 6.2.8） | ✅ | 可编译、可在 PICO Emulator 运行 |
-| 清洁模式 | ✅ | 真实地面/虚拟地面生成彩带，HMD 光标吸取 |
+| 清洁模式 | ✅ | 真实地面/虚拟地面生成彩带，HMD 光标吸取；新增 30 点对象池清洁光轨，按工具类型着色并淡出 |
 | 整理模式 | ✅ | 优先识别真实桌面物体 mesh，未识别时回退预设方块；拖入收纳虚线框 |
 | 摆家具模式 | ✅ | 真实家具 mesh 生成线框占位模型，可拖动试摆，布局持久化 |
 | 成就系统 | ✅ | 11 个本地成就，SharedPreferences 持久化，结束阶段弹窗 |
@@ -32,6 +32,7 @@
 | `app/src/main/java/com/roomhero/app/manager/OrganizeManager.kt` | 整理模式真实物体识别与拖放 |
 | `app/src/main/java/com/roomhero/app/manager/FurnitureManager.kt` | 摆家具模式占位模型与拖动 |
 | `app/src/main/java/com/roomhero/app/manager/RoomSurfaceManager.kt` | 平面/网格追踪管理 |
+| `app/src/main/java/com/roomhero/app/manager/VacuumTrailManager.kt` | 清洁工具移动光轨：30 点对象池 + 淡出动画 |
 | `app/src/main/java/com/roomhero/app/manager/RewardManager.kt` | 3D 奖励对象池、Tripo 并发加载 |
 | `app/src/main/java/com/roomhero/app/manager/AchievementManager.kt` | 成就与统计 |
 | `app/src/main/java/com/roomhero/app/manager/PerformanceManager.kt` | FPS/帧时间/DrawCall/三角面监控 |
