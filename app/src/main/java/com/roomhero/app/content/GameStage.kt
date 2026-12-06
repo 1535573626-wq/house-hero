@@ -33,6 +33,7 @@ import com.roomhero.app.manager.RewardManager
 import com.roomhero.app.manager.RoomBaselineManager
 import com.roomhero.app.manager.RoomSurfaceManager
 import com.roomhero.app.manager.VacuumManager
+import com.roomhero.app.manager.VacuumTrailManager
 import com.roomhero.app.viewmodel.AppMode
 import com.roomhero.app.viewmodel.defaultGameDuration
 import com.roomhero.app.viewmodel.GamePhase
@@ -137,10 +138,12 @@ private fun CleanModeStage() {
             PerformanceManager.onFrame()
             FeedbackManager.updateAnimations(AnimationDt)
             RewardManager.update(AnimationDt)
+            VacuumTrailManager.update(AnimationDt)
         },
         initial = { content, _ ->
             content.addEntity(DirtManager.root)
             content.addEntity(VacuumManager.root)
+            content.addEntity(VacuumTrailManager.root)
             content.addEntity(RewardManager.root)
 
             // 1. 先进入配置阶段，等待用户选择区域/污渍/工具
@@ -154,6 +157,7 @@ private fun CleanModeStage() {
             val surface = RoomSurfaceManager.awaitFloor(timeoutMillis = 5000L)
             HandTrackingManager.start()
             VacuumManager.start(config.primaryTool)
+            VacuumTrailManager.setTool(config.primaryTool)
             DirtManager.spawnWithConfig(surface, config)
             ProfileManager.startSession(
                 mode = AppMode.Clean,
@@ -174,8 +178,11 @@ private fun CleanModeStage() {
                             val desiredTool = nearestZone?.let { config.toolForZone(it) }
                             if (desiredTool != null && desiredTool != VacuumManager.currentTool()) {
                                 VacuumManager.switchTool(desiredTool)
+                                VacuumTrailManager.setTool(desiredTool)
                                 ProfileManager.updateCurrentTool(desiredTool)
                             }
+
+                            VacuumTrailManager.spawn(vacuumPos)
 
                             val cleaned = DirtManager.cleanAt(vacuumPos, radius = 0.25f)
                             if (cleaned > 0) {
@@ -237,6 +244,7 @@ private fun CleanModeStage() {
 
             DirtManager.reset()
             VacuumManager.stop()
+            VacuumTrailManager.reset()
             HandTrackingManager.stop()
             RewardManager.reset()
             RoomSurfaceManager.stop()
