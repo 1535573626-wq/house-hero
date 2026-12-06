@@ -20,7 +20,7 @@
 | 摆家具模式 | ✅ | 真实家具 mesh 生成线框占位模型，可拖动试摆，布局持久化 |
 | 成就系统 | ✅ | 11 个本地成就，SharedPreferences 持久化，解锁时 HUD 顶部缩放动画提示，任意阶段可见 |
 | 健身档案 | ✅ | 卡路里/肌肉群/经验/历史；ProfileWindow 用 Canvas 绘制人体轮廓，激活肌肉发光脉冲 |
-| Tripo 3D 奖励 | ✅ 代码已接 | v3 API、本地文件缓存、并发加载、loading 占位；**真实调用需真机/可联网环境验证** |
+| Tripo 3D 奖励 | ✅ 代码已接 | v3 API、本地文件缓存、并发加载、loading 占位；批量脚本 `scripts/generate_tripo_assets.py` 已就绪，**需在能访问 openapi.tripo3d.ai 的网络下运行** |
 | 性能优化 | ✅ 第一轮+第二轮 | 材质共享、空间分区、LOD、分帧生成、对象池、并发加载、性能 HUD |
 | 手势追踪 | 🟡 代码已接 | Emulator 无法授予 `HAND_TRACKING` 权限，**需真机验证** |
 | 真机验证 | ❌ 未做 | 当前无真机 |

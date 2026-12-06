@@ -119,7 +119,8 @@
    - ✅ 客户端从 Tripo v2 迁移到 v3
    - ✅ 本地文件缓存：相同 prompt 只生成一次
    - ✅ 端点可在 `local.properties` 用 `TRIPO_API_ENDPOINT` 覆盖
-   - ⏳ Phase 1：在真机/可联网环境联调 1 个奖杯模型（~25 积分）
+   - ✅ 批量生成脚本 `scripts/generate_tripo_assets.py`：支持 20 类模型、短超时重试、`--dry-run` 预览
+   - ⏳ Phase 1：在能访问 `openapi.tripo3d.ai` 的网络下运行脚本生成 1 个奖杯模型验证（~25 积分）
    - Phase 2：整理容器 + 家具预置模型（8-12 个模型，~200-300 积分）
    - 详细预算见 `TRIPO_TOKEN_PLAN.md`
 
