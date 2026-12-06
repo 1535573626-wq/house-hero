@@ -88,6 +88,13 @@ object DirtManager {
     private val stainGrid = mutableMapOf<Pair<Int, Int>, MutableList<StainPiece>>()
     private val surfaceParents = mutableListOf<Entity>()
 
+    private const val CLEAN_COMBO_TIMEOUT_MS = 2000L
+    private const val BASE_CLEAN_SCORE = 10
+    private const val COMBO_SCORE_BONUS = 3
+
+    private var comboCount = 0
+    private var lastCleanTime = 0L
+
     private val partyColors = listOf(
         Color4(1.00f, 0.20f, 0.20f, 0.90f),
         Color4(1.00f, 0.75f, 0.10f, 0.90f),
@@ -297,7 +304,7 @@ object DirtManager {
 
     /**
      * 清洁 [position] 周围 [radius] 范围内的污渍。
-     * 返回本次清洁掉的数量。
+     * 返回本次清洁掉的数量，并更新连击计数。
      */
     fun cleanAt(position: Vector3, radius: Float = CLEAN_RADIUS): Int {
         var cleaned = 0
@@ -327,11 +334,31 @@ object DirtManager {
                 }
             }
         }
+
+        if (cleaned > 0) {
+            val now = System.currentTimeMillis()
+            if (now - lastCleanTime > CLEAN_COMBO_TIMEOUT_MS) comboCount = 0
+            comboCount += cleaned
+            lastCleanTime = now
+        }
+
         return cleaned
     }
 
     fun remainingCount(): Int = stainPieces.size
     fun totalCount(): Int = stainPieces.size
+
+    /** 当前清洁连击数。 */
+    fun currentCombo(): Int = comboCount
+
+    /** 根据当前连击计算本次清洁每处污渍的分数。 */
+    fun scorePerStain(): Int = BASE_CLEAN_SCORE + (comboCount.coerceAtLeast(1) - 1) * COMBO_SCORE_BONUS
+
+    /** 重置连击，游戏结束/切换模式时调用。 */
+    fun resetCombo() {
+        comboCount = 0
+        lastCleanTime = 0
+    }
 
     /**
      * 找到 [position] 附近最近的污渍所属区域，用于自动切换清洁工具。
@@ -368,6 +395,7 @@ object DirtManager {
         stainGrid.clear()
         surfaceParents.forEach { it.destroy() }
         surfaceParents.clear()
+        resetCombo()
     }
 
     /**

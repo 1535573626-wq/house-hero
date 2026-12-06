@@ -165,9 +165,16 @@ object GameStateManager {
      * 完成 [count] 个目标，每个 +10 分。
      */
     fun addScore(count: Int) {
+        addScoreWithMultiplier(count, 10)
+    }
+
+    /**
+     * 完成 [count] 个目标，每个 [pointsPerItem] 分（支持连击加成）。
+     */
+    fun addScoreWithMultiplier(count: Int, pointsPerItem: Int) {
         _gameState.update { current ->
             current.copy(
-                score = current.score + count * 10,
+                score = current.score + count * pointsPerItem,
                 completedTargets = current.completedTargets + count,
             )
         }

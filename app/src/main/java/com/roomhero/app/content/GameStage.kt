@@ -186,7 +186,9 @@ private fun CleanModeStage() {
 
                             val cleaned = DirtManager.cleanAt(vacuumPos, radius = 0.25f)
                             if (cleaned > 0) {
-                                GameStateManager.addScore(cleaned)
+                                val combo = DirtManager.currentCombo()
+                                val scorePerStain = 10 + (combo - 1) * 3
+                                GameStateManager.addScoreWithMultiplier(cleaned, scorePerStain)
                                 ProfileManager.addActivityCalories(cleaned, AppMode.Clean)
                                 if (DirtManager.remainingCount() == 0) {
                                     GameStateManager.finishGame()

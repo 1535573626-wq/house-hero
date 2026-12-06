@@ -434,6 +434,14 @@ private fun CleanHUD(
             Text(text = "清洁率: ${gameState.progressPercent}%", fontSize = 28.sp)
             val remaining = gameState.totalTargets - gameState.completedTargets
             Text(text = "剩余: $remaining", fontSize = 24.sp)
+            val combo = com.roomhero.app.manager.DirtManager.currentCombo()
+            if (combo > 1) {
+                Text(
+                    text = "🔥 连击 x$combo",
+                    fontSize = 30.sp,
+                    color = AppTheme.cleanPrimary,
+                )
+            }
         }
         GamePhase.Finished -> {
             WorkoutSummaryCard(gameState = gameState)
