@@ -53,6 +53,13 @@ fun GameStage() {
     val context = LocalContext.current
     val navigator = LocalSpatialNavigator.current
 
+    // 模式切换时显示过渡画面（首次启动不触发）
+    LaunchedEffect(sessionId) {
+        if (sessionId > 0 && welcomeStage == WelcomeController.Stage.Dismissed) {
+            context.openWindowContainer("Transition")
+        }
+    }
+
     // 根据 Welcome Space 状态打开不同窗口
     LaunchedEffect(welcomeStage, videoWindowId) {
         when (welcomeStage) {

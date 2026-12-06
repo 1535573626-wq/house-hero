@@ -17,6 +17,7 @@ import com.roomhero.app.ui.HelpWindow
 import com.roomhero.app.ui.ProfileWindow
 import com.roomhero.app.ui.SettingsWindow
 import com.roomhero.app.ui.SpatialVideoWindow
+import com.roomhero.app.ui.TransitionWindow
 import com.roomhero.app.ui.WelcomeWindow
 import com.roomhero.app.R
 
@@ -169,6 +170,16 @@ fun mainApp(scope: SpatialAppScope) =
         ) {
             PicoTheme {
                 WelcomeWindow()
+            }
+        }
+
+        // 模式切换过渡画面
+        WindowContainer(
+            id = "Transition",
+            defaultSize = WindowContainerSize(width = 520.dp, height = 360.dp),
+        ) {
+            PicoTheme {
+                TransitionWindow()
             }
         }
     }
