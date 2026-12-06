@@ -6,6 +6,7 @@ import com.pico.spatial.ui.foundation.dsl.SpatialAppScope
 import com.pico.spatial.ui.foundation.dsl.Stage
 import com.pico.spatial.ui.foundation.dsl.WindowContainer
 import com.pico.spatial.ui.foundation.dsl.WindowContainerSize
+import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 import com.roomhero.app.content.GameStage
 import com.roomhero.app.manager.WelcomeController
 import com.roomhero.app.ui.AchievementWindow
@@ -109,15 +110,20 @@ fun mainApp(scope: SpatialAppScope) =
         }
 
         // Spatial Video — 三种模式的教程视频窗口
+        // Spatial Video — 三种模式的教程视频窗口
         WindowContainer(
             id = "SpatialVideoClean",
             defaultSize = WindowContainerSize(width = 960.dp, height = 640.dp),
         ) {
+            val navigator = LocalSpatialNavigator.current
             PicoTheme {
                 SpatialVideoWindow(
                     videoResId = R.raw.tutorial_clean,
                     title = "清洁教程",
-                    onStartGame = { WelcomeController.dismiss() },
+                    onStartGame = {
+                        navigator.closeWindowContainer("SpatialVideoClean")
+                        WelcomeController.dismiss()
+                    },
                 )
             }
         }
@@ -126,11 +132,15 @@ fun mainApp(scope: SpatialAppScope) =
             id = "SpatialVideoOrganize",
             defaultSize = WindowContainerSize(width = 960.dp, height = 640.dp),
         ) {
+            val navigator = LocalSpatialNavigator.current
             PicoTheme {
                 SpatialVideoWindow(
                     videoResId = R.raw.tutorial_organize,
                     title = "整理教程",
-                    onStartGame = { WelcomeController.dismiss() },
+                    onStartGame = {
+                        navigator.closeWindowContainer("SpatialVideoOrganize")
+                        WelcomeController.dismiss()
+                    },
                 )
             }
         }
@@ -139,11 +149,15 @@ fun mainApp(scope: SpatialAppScope) =
             id = "SpatialVideoFurniture",
             defaultSize = WindowContainerSize(width = 960.dp, height = 640.dp),
         ) {
+            val navigator = LocalSpatialNavigator.current
             PicoTheme {
                 SpatialVideoWindow(
                     videoResId = R.raw.tutorial_furniture,
                     title = "摆家具教程",
-                    onStartGame = { WelcomeController.dismiss() },
+                    onStartGame = {
+                        navigator.closeWindowContainer("SpatialVideoFurniture")
+                        WelcomeController.dismiss()
+                    },
                 )
             }
         }

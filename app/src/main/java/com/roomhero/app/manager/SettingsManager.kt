@@ -10,6 +10,7 @@ private const val KEY_SOUND_ENABLED = "sound_enabled"
 private const val KEY_PARTICLE_DENSITY = "particle_density"
 private const val KEY_GAME_DURATION = "game_duration_seconds"
 private const val KEY_SHOW_PERF_HUD = "show_perf_hud"
+private const val KEY_EMULATOR_DEMO_MODE = "emulator_demo_mode"
 
 /**
  * 应用设置管理器。
@@ -51,6 +52,11 @@ object SettingsManager {
         _settings.value = _settings.value.copy(showPerfHud = show)
     }
 
+    fun setEmulatorDemoMode(enabled: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_EMULATOR_DEMO_MODE, enabled)?.apply()
+        _settings.value = _settings.value.copy(emulatorDemoMode = enabled)
+    }
+
     fun resetAll() {
         prefs?.edit()?.clear()?.apply()
         FurnitureAnchorManager.clearLayouts()
@@ -67,6 +73,7 @@ object SettingsManager {
             ),
             gameDurationSeconds = pref.getInt(KEY_GAME_DURATION, 60),
             showPerfHud = pref.getBoolean(KEY_SHOW_PERF_HUD, false),
+            emulatorDemoMode = pref.getBoolean(KEY_EMULATOR_DEMO_MODE, false),
         )
     }
 }
@@ -82,4 +89,6 @@ data class Settings(
     val particleDensity: ParticleDensity = ParticleDensity.MEDIUM,
     val gameDurationSeconds: Int = 60,
     val showPerfHud: Boolean = true,
+    /** Emulator 演示模式：降低污渍数量、跳过 Tripo API、使用程序化奖励，避免模拟器低内存被杀。 */
+    val emulatorDemoMode: Boolean = false,
 )

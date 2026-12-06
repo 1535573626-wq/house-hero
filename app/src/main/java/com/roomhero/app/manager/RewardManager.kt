@@ -3,6 +3,7 @@ package com.roomhero.app.manager
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial
 import com.pico.spatial.core.math.Color4
@@ -31,7 +32,7 @@ private const val ROTATE_SPEED = 60f // 度/秒
  */
 private data class RewardSlot(
     val entity: Entity,
-    val material: PhysicallyBasedMaterial,
+    var material: PhysicallyBasedMaterial,
     var inUse: Boolean = false,
     var meshReady: Boolean = false,
     var baseY: Float = 0f,
@@ -89,11 +90,14 @@ object RewardManager {
 
         val startX = -(count - 1) * REWARD_SPACING / 2f
 
+        // Emulator 演示模式直接跳过 Tripo，避免网络/内存开销导致被杀
+        val useTripo = !SettingsManager.settings.value.emulatorDemoMode
+
         // 并发请求 Tripo 模型，避免串行等待；优先加载 assets 预置模型
         val deferredMeshes = coroutineScope {
             List(count) { index ->
                 async {
-                    TripoClient.generateCategory(category)
+                    if (useTripo) TripoClient.generateCategory(category) else null
                 }
             }
         }
@@ -117,8 +121,8 @@ object RewardManager {
                     quaternion = Quat.identity()
                     scaleVector = Vector3(1f)
                 }
-                // loading 阶段用半透明方块
-                it.material.apply {
+                // loading 阶段用半透明方块；每次新建 material，避免复用已关闭的资源
+                it.material = PhysicallyBasedMaterial.create().apply {
                     setBaseColor(rank.color)
                     setOpacity(0.85f)
                 }
@@ -142,22 +146,13 @@ object RewardManager {
             // 移除之前的 loading 方块
             slot.entity.components.remove(ModelComponent::class.java)
 
-            if (mesh != null) {
-                slot.material.apply {
-                    setBaseColor(rank.color)
-                    setOpacity(0.95f)
-                }
-                slot.entity.components.set(ModelComponent(mesh, slot.material))
-            } else {
-                // Tripo 失败：使用程序化复合奖杯
-                val procedural = when (rank) {
-                    Rank.GOLD -> ProceduralRewards.createGoldTrophy(rank.color)
-                    Rank.SILVER -> ProceduralRewards.createSilverMedal(rank.color)
-                    Rank.BRONZE -> ProceduralRewards.createBronzeTrophy(rank.color)
-                }
-                slot.compositeRoot = procedural
-                slot.entity.addChild(procedural)
+            val finalMesh = mesh ?: getOrCreateFallback()
+            // 再次新建 material：移除旧 ModelComponent 后旧 material 可能被关闭
+            slot.material = PhysicallyBasedMaterial.create().apply {
+                setBaseColor(rank.color)
+                setOpacity(0.95f)
             }
+            slot.entity.components.set(ModelComponent(finalMesh, slot.material))
             slot.meshReady = true
         }
     }
@@ -204,6 +199,8 @@ object RewardManager {
                     position = Vector3(0f, -1000f, 0f) // 移出视野
                     scaleVector = Vector3(1f)
                 }
+                // 重新创建 material：从场景移除后旧 material 可能被 SDK 关闭，复用会导致 setBaseColor 崩溃
+                slot.material = PhysicallyBasedMaterial.create().apply { setOpacity(0.95f) }
                 // 恢复 loading 方块，方便下次复用
                 slot.entity.components.set(ModelComponent(ensureLoadingMesh(), slot.material))
             }
@@ -234,9 +231,88 @@ object RewardManager {
     }
 
     private fun ensureLoadingMesh(): MeshResource {
-        return loadingMesh ?: MeshResource.createBox(Vector3(0.12f), 0.01f)?.also {
+        return loadingMesh ?: MeshResource.createBox(Vector3(0.12f), 0f)?.also {
             loadingMesh = it
         } ?: throw IllegalStateException("Cannot create reward loading mesh")
+    }
+
+    private fun getOrCreateFallback(): MeshResource {
+        return fallbackStar ?: createStarMesh().also { fallbackStar = it }
+    }
+
+    private var fallbackStar: MeshResource? = null
+
+    private fun createStarMesh(): MeshResource {
+        val radiusOuter = 0.15f
+        val radiusInner = 0.06f
+        val height = 0.04f
+        val vertices = mutableListOf<Vector3>()
+        val indices = mutableListOf<Int>()
+
+        val topCenter = vertices.size
+        vertices.add(Vector3(0f, height / 2f, 0f))
+        val bottomCenter = vertices.size
+        vertices.add(Vector3(0f, -height / 2f, 0f))
+
+        val topStart = vertices.size
+        for (i in 0 until 10) {
+            val angle = Math.PI * 2 * i / 10 - Math.PI / 2
+            val r = if (i % 2 == 0) radiusOuter else radiusInner
+            vertices.add(
+                Vector3(
+                    (r * kotlin.math.cos(angle)).toFloat(),
+                    height / 2f,
+                    (r * kotlin.math.sin(angle)).toFloat(),
+                ),
+            )
+        }
+
+        val bottomStart = vertices.size
+        for (i in 0 until 10) {
+            val angle = Math.PI * 2 * i / 10 - Math.PI / 2
+            val r = if (i % 2 == 0) radiusOuter else radiusInner
+            vertices.add(
+                Vector3(
+                    (r * kotlin.math.cos(angle)).toFloat(),
+                    -height / 2f,
+                    (r * kotlin.math.sin(angle)).toFloat(),
+                ),
+            )
+        }
+
+        for (i in 0 until 10) {
+            val next = (i + 1) % 10
+            indices.add(topCenter)
+            indices.add(topStart + next)
+            indices.add(topStart + i)
+        }
+
+        for (i in 0 until 10) {
+            val next = (i + 1) % 10
+            indices.add(bottomCenter)
+            indices.add(bottomStart + i)
+            indices.add(bottomStart + next)
+        }
+
+        for (i in 0 until 10) {
+            val next = (i + 1) % 10
+            val t0 = topStart + i
+            val t1 = topStart + next
+            val b0 = bottomStart + i
+            val b1 = bottomStart + next
+            indices.add(t0)
+            indices.add(b0)
+            indices.add(t1)
+            indices.add(t1)
+            indices.add(b0)
+            indices.add(b1)
+        }
+
+        val model = MeshModel(
+            positions = vertices,
+            triangleIndices = indices,
+        )
+        return MeshResource.createWithMeshModel(model, name = "fallback_star")
     }
 
     private fun rankFromProgress(progress: Int): Rank {

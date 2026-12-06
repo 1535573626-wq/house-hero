@@ -109,6 +109,10 @@ object TripoClient {
 
         return withContext(Dispatchers.IO) {
             try {
+                // 先快速探测端点可达性，避免在不可达网络下长时间阻塞并占用资源
+                if (!isTripoReachable()) {
+                    return@withContext getOrCreateFallback()
+                }
                 val taskId = createTask(prompt, token)
                 val modelUrl = pollTask(taskId, token)
                 val glbFile = downloadModel(modelUrl, prompt)
@@ -120,6 +124,23 @@ object TripoClient {
                 e.printStackTrace()
                 getOrCreateFallback()
             }
+        }
+    }
+
+    private fun isTripoReachable(): Boolean {
+        return try {
+            val url = URL("$baseUrl/health")
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "HEAD"
+                connectTimeout = 3000
+                readTimeout = 3000
+                setRequestProperty("Accept", "*/*")
+            }
+            val code = connection.responseCode
+            connection.disconnect()
+            code in 200..399 || code == 404
+        } catch (e: Exception) {
+            false
         }
     }
 

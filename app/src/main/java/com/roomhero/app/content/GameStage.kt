@@ -15,6 +15,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.pico.spatial.ui.foundation.content.SpatialView
+import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
+import com.pico.spatial.ui.platform.containers.closeWindowContainer
 import com.pico.spatial.ui.platform.containers.openWindowContainer
 import com.roomhero.app.manager.AchievementManager
 import com.roomhero.app.manager.ChallengeManager
@@ -48,16 +50,21 @@ fun GameStage() {
     var hasPaused by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
+    val navigator = LocalSpatialNavigator.current
 
     // 根据 Welcome Space 状态打开不同窗口
     LaunchedEffect(welcomeStage, videoWindowId) {
         when (welcomeStage) {
             WelcomeController.Stage.Welcome -> context.openWindowContainer("Welcome")
             WelcomeController.Stage.Video -> {
+                // 进入教程视频时关闭大厅，避免视频解码 + 大厅 UI 双重占用
+                navigator.closeWindowContainer("Welcome")
                 videoWindowId?.let { context.openWindowContainer(it) }
             }
             WelcomeController.Stage.Dismissed -> {
-                // 默认只打开主 HUD，其他辅助窗口通过 HUD 按钮按需打开，降低 Emulator 初始负载
+                // 关闭教程视频与大厅窗口，只保留 HUD，降低 Emulator 运行负载
+                navigator.closeWindowContainer("Welcome")
+                videoWindowId?.let { navigator.closeWindowContainer(it) }
                 context.openWindowContainer("HUD")
             }
         }

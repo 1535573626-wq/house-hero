@@ -19,9 +19,14 @@ import kotlin.random.Random
 import kotlinx.coroutines.yield
 
 private const val MAX_STAIN_PIECES = 120
+private const val DEMO_MAX_STAIN_PIECES = 30
 private const val GRID_CELL_SIZE = 0.35f
 private const val CLEAN_RADIUS = 0.18f
 private const val LOD_DISTANCE = 1.5f
+
+/** 当前允许的最大污渍数量，受 Emulator 演示模式影响。 */
+private fun maxStainPieces(): Int =
+    if (SettingsManager.settings.value.emulatorDemoMode) DEMO_MAX_STAIN_PIECES else MAX_STAIN_PIECES
 
 // 各污渍基础尺寸
 private const val CONFETTI_WIDTH = 0.26f
@@ -177,8 +182,9 @@ object DirtManager {
         var countX = ((width - CONFETTI_SPACING) / (CONFETTI_WIDTH + CONFETTI_SPACING)).toInt().coerceAtLeast(1)
         var countZ = ((depth - CONFETTI_SPACING) / (CONFETTI_DEPTH + CONFETTI_SPACING)).toInt().coerceAtLeast(1)
         val requestedCount = countX * countZ
-        if (requestedCount > MAX_STAIN_PIECES) {
-            val ratio = kotlin.math.sqrt(MAX_STAIN_PIECES.toFloat() / requestedCount)
+        val cap = maxStainPieces()
+        if (requestedCount > cap) {
+            val ratio = kotlin.math.sqrt(cap.toFloat() / requestedCount)
             countX = (countX * ratio).toInt().coerceAtLeast(1)
             countZ = (countZ * ratio).toInt().coerceAtLeast(1)
         }
@@ -235,7 +241,7 @@ object DirtManager {
 
         val random = Random.Default
         var createdCount = 0
-        val totalCapacityLeft = MAX_STAIN_PIECES - stainPieces.size
+        val totalCapacityLeft = maxStainPieces() - stainPieces.size
         val limit = requestedCount.coerceAtMost(totalCapacityLeft)
 
         for (x in 0 until countX) {

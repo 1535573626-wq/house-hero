@@ -60,6 +60,14 @@ fun WindowContainerScope.SettingsWindow(
                 )
             }
 
+            // Emulator 演示模式：降低负载，防止模拟器被杀
+            SettingRow(label = "Emulator 演示模式") {
+                Switch(
+                    checked = settings.emulatorDemoMode,
+                    onCheckedChange = { SettingsManager.setEmulatorDemoMode(it) },
+                )
+            }
+
             // 粒子密度选择
             Text(text = "粒子密度", fontSize = 24.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
