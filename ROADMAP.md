@@ -153,7 +153,7 @@
     - **Physics** 高级用法：清洁模式可给彩带加轻微物理摆动
 
 12. **打包与提交**
-    - [x] 生成 release APK：`./gradlew :app:assembleRelease` 成功，使用 debug keystore 签名
+    - [x] 生成 release APK：`./gradlew :app:assembleRelease` 成功，输出 `app-release.apk`（约 11MB），使用 debug keystore 签名
     - [x] 录制演示视频/截图：Emulator 录屏 20 秒，路径 `/Users/ec/Desktop/飞书/house-hero-demo.mp4`
     - [x] 补齐 README 与提交材料：README / ROADMAP / PROJECT_HANDOFF / TRIPO_TOKEN_PLAN 已更新
     - [ ] 替换正式签名（提交前）

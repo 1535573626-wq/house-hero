@@ -80,7 +80,7 @@ pico-cli app install app/build/outputs/apk/debug/app-debug.apk
 pico-cli app launch com.roomhero.app
 ```
 
-Release APK：
+Release APK（已验证可构建，11MB）：
 ```bash
 ./gradlew :app:assembleRelease
 # 输出：app/build/outputs/apk/release/app-release.apk
