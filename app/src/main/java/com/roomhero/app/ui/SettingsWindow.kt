@@ -81,19 +81,6 @@ fun WindowContainerScope.SettingsWindow(
                 }
             }
 
-            // 游戏时长选择
-            Text(text = "游戏时长", fontSize = 24.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                listOf(30, 60, 90, 120).forEach { seconds ->
-                    Button(
-                        onClick = { SettingsManager.setGameDuration(seconds) },
-                        enabled = settings.gameDurationSeconds != seconds,
-                    ) {
-                        Text(text = "${seconds}s", fontSize = 20.sp)
-                    }
-                }
-            }
-
             // 重置数据
             if (showConfirmReset.value) {
                 Text(text = "确定要清空所有成就、布局和设置吗？", fontSize = 22.sp)

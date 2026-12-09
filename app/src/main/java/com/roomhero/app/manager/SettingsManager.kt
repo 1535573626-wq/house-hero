@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.StateFlow
 private const val PREFS_NAME = "house_hero_settings"
 private const val KEY_SOUND_ENABLED = "sound_enabled"
 private const val KEY_PARTICLE_DENSITY = "particle_density"
-private const val KEY_GAME_DURATION = "game_duration_seconds"
 private const val KEY_SHOW_PERF_HUD = "show_perf_hud"
 private const val KEY_EMULATOR_DEMO_MODE = "emulator_demo_mode"
 
@@ -17,7 +16,6 @@ private const val KEY_EMULATOR_DEMO_MODE = "emulator_demo_mode"
  *
  * - 音效开关
  * - 粒子密度（低/中/高）
- * - 游戏时长
  * - 性能 HUD 显示
  */
 object SettingsManager {
@@ -40,11 +38,6 @@ object SettingsManager {
     fun setParticleDensity(density: ParticleDensity) {
         prefs?.edit()?.putString(KEY_PARTICLE_DENSITY, density.name)?.apply()
         _settings.value = _settings.value.copy(particleDensity = density)
-    }
-
-    fun setGameDuration(seconds: Int) {
-        prefs?.edit()?.putInt(KEY_GAME_DURATION, seconds)?.apply()
-        _settings.value = _settings.value.copy(gameDurationSeconds = seconds)
     }
 
     fun setShowPerfHud(show: Boolean) {
@@ -71,7 +64,6 @@ object SettingsManager {
                 pref.getString(KEY_PARTICLE_DENSITY, ParticleDensity.MEDIUM.name)
                     ?: ParticleDensity.MEDIUM.name,
             ),
-            gameDurationSeconds = pref.getInt(KEY_GAME_DURATION, 60),
             showPerfHud = pref.getBoolean(KEY_SHOW_PERF_HUD, false),
             emulatorDemoMode = pref.getBoolean(KEY_EMULATOR_DEMO_MODE, false),
         )
@@ -87,7 +79,6 @@ enum class ParticleDensity(val multiplier: Float, val label: String) {
 data class Settings(
     val soundEnabled: Boolean = true,
     val particleDensity: ParticleDensity = ParticleDensity.MEDIUM,
-    val gameDurationSeconds: Int = 60,
     val showPerfHud: Boolean = true,
     /** Emulator 演示模式：降低污渍数量、跳过 Tripo API、使用程序化奖励，避免模拟器低内存被杀。 */
     val emulatorDemoMode: Boolean = false,

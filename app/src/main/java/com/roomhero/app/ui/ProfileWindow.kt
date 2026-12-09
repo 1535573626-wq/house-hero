@@ -59,7 +59,7 @@ fun WindowContainerScope.ProfileWindow() {
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Text(
-                text = "🏋️ 健身档案",
+                text = "健身档案",
                 fontSize = 42.sp,
                 color = AppTheme.cleanPrimary,
             )
@@ -193,7 +193,7 @@ private fun MuscleGlowRow(muscles: Set<MuscleGroup>) {
         MuscleGroup.entries.forEach { muscle ->
             val active = muscle in muscles
             Text(
-                text = "${muscle.emoji} ${muscle.displayName}",
+                text = muscle.displayName,
                 fontSize = 20.sp,
                 color = if (active) AppTheme.cleanPrimary else AppTheme.neutral.copy(alpha = 0.5f),
             )
@@ -207,9 +207,9 @@ private fun ModeTimeRow(clean: Int, organize: Int, furniture: Int) {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        ModeTimeBadge("🧹 清洁", clean, AppTheme.cleanPrimary)
-        ModeTimeBadge("📦 整理", organize, AppTheme.organizePrimary)
-        ModeTimeBadge("🛋️ 摆家具", furniture, AppTheme.furniturePrimary)
+        ModeTimeBadge("清洁", clean, AppTheme.cleanPrimary)
+        ModeTimeBadge("整理", organize, AppTheme.organizePrimary)
+        ModeTimeBadge("摆家具", furniture, AppTheme.furniturePrimary)
     }
 }
 
@@ -233,9 +233,9 @@ private fun SessionHistoryCard(session: WorkoutSession) {
         AppMode.Furniture -> AppTheme.furniturePrimary
     }
     val modeLabel = when (session.mode) {
-        AppMode.Clean -> "🧹 清洁"
-        AppMode.Organize -> "📦 整理"
-        AppMode.Furniture -> "🛋️ 摆家具"
+        AppMode.Clean -> "清洁"
+        AppMode.Organize -> "整理"
+        AppMode.Furniture -> "摆家具"
     }
     Column(
         modifier = Modifier

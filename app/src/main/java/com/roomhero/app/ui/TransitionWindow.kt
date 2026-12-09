@@ -50,10 +50,10 @@ fun WindowContainerScope.TransitionWindow() {
     }
 
     val themeColor = AppTheme.primaryFor(mode)
-    val (emoji, label) = when (mode) {
-        AppMode.Clean -> "🧹" to "清洁模式"
-        AppMode.Organize -> "📦" to "整理模式"
-        AppMode.Furniture -> "🛋️" to "摆家具模式"
+    val label = when (mode) {
+        AppMode.Clean -> "清洁模式"
+        AppMode.Organize -> "整理模式"
+        AppMode.Furniture -> "摆家具模式"
     }
 
     PicoTheme {
@@ -69,10 +69,6 @@ fun WindowContainerScope.TransitionWindow() {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
             ) {
-                Text(
-                    text = emoji,
-                    fontSize = 96.sp,
-                )
                 Text(
                     text = label,
                     fontSize = 48.sp,

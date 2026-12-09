@@ -1,13 +1,9 @@
 package com.roomhero.app.viewmodel
 
-import com.roomhero.app.manager.SettingsManager
 import com.roomhero.app.model.CleaningConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
-
-internal val defaultGameDuration: Int
-    get() = SettingsManager.settings.value.gameDurationSeconds
 
 /**
  * 应用模式。
@@ -44,8 +40,8 @@ enum class GamePhase {
  */
 data class GameState(
     val mode: AppMode = AppMode.Clean,
-    val phase: GamePhase = GamePhase.Scanning,
-    val timeRemaining: Int = defaultGameDuration,
+    val phase: GamePhase = GamePhase.Config,
+    val elapsedSeconds: Int = 0,
     val score: Int = 0,
     val totalTargets: Int = 0,
     val completedTargets: Int = 0,
@@ -75,7 +71,47 @@ object GameStateManager {
      * 切换应用模式。切换后重置状态并触发 SpatialView 重建。
      */
     fun switchMode(mode: AppMode) {
-        _gameState.value = GameState(mode = mode)
+        _gameState.value = GameState(mode = mode, phase = GamePhase.Config)
+        restartSession()
+    }
+
+    /**
+     * 从 Welcome Space 进入清洁模式，已在大厅完成配置。
+     */
+    fun prepareCleanMode(config: CleaningConfig, totalTargets: Int) {
+        _gameState.value = GameState(
+            mode = AppMode.Clean,
+            phase = GamePhase.Ready,
+            elapsedSeconds = 0,
+            totalTargets = totalTargets,
+            cleaningConfig = config,
+        )
+        restartSession()
+    }
+
+    /**
+     * 从 Welcome Space 进入整理模式，已在大厅完成基线处理。
+     */
+    fun prepareOrganizeMode(totalTargets: Int, baselineItemCount: Int = 0) {
+        _gameState.value = GameState(
+            mode = AppMode.Organize,
+            phase = GamePhase.Ready,
+            elapsedSeconds = 0,
+            totalTargets = totalTargets,
+            baselineItemCount = baselineItemCount,
+        )
+        restartSession()
+    }
+
+    /**
+     * 从 Welcome Space 进入摆家具模式。
+     */
+    fun prepareFurnitureMode() {
+        _gameState.value = GameState(
+            mode = AppMode.Furniture,
+            phase = GamePhase.Ready,
+            elapsedSeconds = 0,
+        )
         restartSession()
     }
 
@@ -83,7 +119,7 @@ object GameStateManager {
         _gameState.update { current ->
             current.copy(
                 phase = GamePhase.Ready,
-                timeRemaining = defaultGameDuration,
+                elapsedSeconds = 0,
                 score = 0,
                 totalTargets = totalTargets,
                 completedTargets = 0,
@@ -111,7 +147,7 @@ object GameStateManager {
         _gameState.update { current ->
             current.copy(
                 phase = GamePhase.Ready,
-                timeRemaining = defaultGameDuration,
+                elapsedSeconds = 0,
                 score = 0,
                 totalTargets = totalTargets,
                 completedTargets = 0,
@@ -127,7 +163,7 @@ object GameStateManager {
         _gameState.update { current ->
             current.copy(
                 phase = GamePhase.Ready,
-                timeRemaining = defaultGameDuration,
+                elapsedSeconds = 0,
                 score = 0,
                 totalTargets = totalTargets,
                 completedTargets = 0,
@@ -180,13 +216,12 @@ object GameStateManager {
         }
     }
 
+    /**
+     * 正计时：每秒 +1，不限时。
+     */
     fun tick() {
         _gameState.update { current ->
-            val nextTime = (current.timeRemaining - 1).coerceAtLeast(0)
-            current.copy(
-                timeRemaining = nextTime,
-                phase = if (nextTime <= 0) GamePhase.Finished else current.phase,
-            )
+            current.copy(elapsedSeconds = current.elapsedSeconds + 1)
         }
     }
 

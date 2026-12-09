@@ -34,8 +34,20 @@ private const val CONFETTI_DEPTH = 0.08f
 private const val CONFETTI_SPACING = 0.06f
 private const val CONFETTI_HEIGHT_OFFSET = 0.008f
 
-private const val LEAF_WIDTH = 0.14f
-private const val LEAF_DEPTH = 0.08f
+// 5 种不同形状的落叶模型（长宽比、颜色各异）
+private val LEAF_VARIANTS = listOf(
+    LeafVariant(width = 0.18f, depth = 0.06f, color = Color4(0.62f, 0.42f, 0.10f, 0.95f)), // 细长枯叶
+    LeafVariant(width = 0.12f, depth = 0.10f, color = Color4(0.75f, 0.55f, 0.12f, 0.95f)), // 圆黄叶
+    LeafVariant(width = 0.16f, depth = 0.07f, color = Color4(0.55f, 0.35f, 0.08f, 0.95f)), // 椭圆褐叶
+    LeafVariant(width = 0.10f, depth = 0.08f, color = Color4(0.80f, 0.45f, 0.10f, 0.95f)), // 小橙叶
+    LeafVariant(width = 0.14f, depth = 0.09f, color = Color4(0.68f, 0.50f, 0.15f, 0.95f)), // 标准秋叶
+)
+
+private data class LeafVariant(
+    val width: Float,
+    val depth: Float,
+    val color: Color4,
+)
 
 private const val MUD_SIZE = 0.10f
 private const val WATER_RADIUS = 0.12f
@@ -118,6 +130,9 @@ object DirtManager {
     /** 缓存每种污渍类型的材质，避免重复创建。 */
     private val stainMaterials = mutableMapOf<StainType, PhysicallyBasedMaterial>()
 
+    /** 缓存落叶变体材质（按变体索引）。 */
+    private val leafMaterials = mutableMapOf<Int, PhysicallyBasedMaterial>()
+
     /** 缓存通用几何体。 */
     private val meshes by lazy {
         StainMeshes(
@@ -125,10 +140,14 @@ object DirtManager {
                 ?: MeshResource.createBox(Vector3(CONFETTI_WIDTH, 0.004f, CONFETTI_DEPTH), 0f),
             confettiBox = MeshResource.createBox(Vector3(CONFETTI_WIDTH, 0.004f, CONFETTI_DEPTH), 0f)
                 ?: MeshResource.createPlane(CONFETTI_WIDTH, CONFETTI_DEPTH, 0f),
-            leafPlane = MeshResource.createPlane(LEAF_WIDTH, LEAF_DEPTH, 0f)
-                ?: MeshResource.createBox(Vector3(LEAF_WIDTH, 0.004f, LEAF_DEPTH), 0f),
-            leafBox = MeshResource.createBox(Vector3(LEAF_WIDTH, 0.004f, LEAF_DEPTH), 0f)
-                ?: MeshResource.createPlane(LEAF_WIDTH, LEAF_DEPTH, 0f),
+            leafVariants = LEAF_VARIANTS.map { variant ->
+                LeafMeshes(
+                    plane = MeshResource.createPlane(variant.width, variant.depth, 0f)
+                        ?: MeshResource.createBox(Vector3(variant.width, 0.004f, variant.depth), 0f),
+                    box = MeshResource.createBox(Vector3(variant.width, 0.004f, variant.depth), 0f)
+                        ?: MeshResource.createPlane(variant.width, variant.depth, 0f),
+                )
+            },
             mudSphere = MeshResource.createSphere(MUD_SIZE)
                 ?: MeshResource.createBox(Vector3(MUD_SIZE), 0f),
             waterPlane = MeshResource.createPlane(WATER_RADIUS * 2f, WATER_RADIUS * 2f, 0f)
@@ -273,10 +292,28 @@ object DirtManager {
                 } else {
                     horizontalDistance(worldPos, hmdPosition)
                 }
-                val mesh = if (dist < LOD_DISTANCE) nearMesh else farMesh
+
+                // 落叶从 5 个变体中随机选择
+                val (leafMesh, leafMaterial) = if (stainType == StainType.LEAVES) {
+                    val variantIdx = random.nextInt(LEAF_VARIANTS.size)
+                    val variantMeshes = meshes.leafVariants[variantIdx]
+                    val variantMaterial = leafMaterials.getOrPut(variantIdx) {
+                        PhysicallyBasedMaterial.create().apply {
+                            setBaseColor(LEAF_VARIANTS[variantIdx].color)
+                            setOpacity(LEAF_VARIANTS[variantIdx].color.alpha)
+                        }
+                    }
+                    val m = if (dist < LOD_DISTANCE) variantMeshes.plane else variantMeshes.box
+                    m to variantMaterial
+                } else {
+                    null to null
+                }
+
+                val mesh = leafMesh ?: if (dist < LOD_DISTANCE) nearMesh else farMesh
+                val pieceMaterial = leafMaterial ?: material
 
                 val entity = Entity().apply {
-                    components.set(ModelComponent(mesh, material))
+                    components.set(ModelComponent(mesh, pieceMaterial))
                 }
                 entity.components[TransformComponent::class.java]?.apply {
                     position = localPos
@@ -506,13 +543,17 @@ object DirtManager {
             nearMesh = meshes.confettiPlane,
             farMesh = meshes.confettiBox,
         )
-        StainType.LEAVES -> MeshSpecs(
-            spacingX = LEAF_WIDTH + 0.04f,
-            spacingZ = LEAF_DEPTH + 0.04f,
-            heightOffset = 0.006f,
-            nearMesh = meshes.leafPlane,
-            farMesh = meshes.leafBox,
-        )
+        StainType.LEAVES -> {
+            val avg = LEAF_VARIANTS.map { it.width }.average().toFloat() to
+                LEAF_VARIANTS.map { it.depth }.average().toFloat()
+            MeshSpecs(
+                spacingX = avg.first + 0.04f,
+                spacingZ = avg.second + 0.04f,
+                heightOffset = 0.006f,
+                nearMesh = meshes.leafVariants.first().plane,
+                farMesh = meshes.leafVariants.first().box,
+            )
+        }
         StainType.MUD -> MeshSpecs(
             spacingX = MUD_SIZE + 0.08f,
             spacingZ = MUD_SIZE + 0.08f,
@@ -621,12 +662,16 @@ object DirtManager {
     private data class StainMeshes(
         val confettiPlane: MeshResource,
         val confettiBox: MeshResource,
-        val leafPlane: MeshResource,
-        val leafBox: MeshResource,
+        val leafVariants: List<LeafMeshes>,
         val mudSphere: MeshResource,
         val waterPlane: MeshResource,
         val magmaSphere: MeshResource,
         val dustPlane: MeshResource,
+    )
+
+    private data class LeafMeshes(
+        val plane: MeshResource,
+        val box: MeshResource,
     )
 
     private data class MeshSpecs(

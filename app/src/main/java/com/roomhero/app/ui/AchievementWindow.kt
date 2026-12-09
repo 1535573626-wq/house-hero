@@ -26,7 +26,9 @@ import com.roomhero.app.manager.AchievementManager
 fun WindowContainerScope.AchievementWindow(
     onClose: () -> Unit = {},
 ) {
-    val achievements = AchievementManager.allAchievements()
+    val unlockedAchievements = AchievementManager.allAchievements()
+        .filter { it.second }
+        .map { it.first }
 
     PicoTheme {
         Column(
@@ -36,15 +38,22 @@ fun WindowContainerScope.AchievementWindow(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(text = "成就墙", fontSize = 40.sp)
+            Text(text = "成就", fontSize = 40.sp)
 
             Text(
-                text = "已解锁 ${achievements.count { it.second }} / ${achievements.size}",
+                text = "已解锁 ${unlockedAchievements.size} 个",
                 fontSize = 24.sp,
             )
 
-            achievements.forEach { (achievement, unlocked) ->
-                AchievementRow(achievement, unlocked)
+            if (unlockedAchievements.isEmpty()) {
+                Text(
+                    text = "完成一局清洁或整理即可解锁成就",
+                    fontSize = 20.sp,
+                )
+            } else {
+                unlockedAchievements.forEach { achievement ->
+                    AchievementRow(achievement)
+                }
             }
 
             Button(onClick = onClose) {
@@ -57,7 +66,6 @@ fun WindowContainerScope.AchievementWindow(
 @Composable
 private fun AchievementRow(
     achievement: Achievement,
-    unlocked: Boolean,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -66,7 +74,7 @@ private fun AchievementRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "${if (unlocked) "✅" else "🔒"} ${achievement.title}",
+                text = achievement.title,
                 fontSize = 24.sp,
             )
             Text(

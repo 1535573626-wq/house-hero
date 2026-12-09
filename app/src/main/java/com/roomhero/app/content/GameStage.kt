@@ -35,7 +35,6 @@ import com.roomhero.app.manager.RoomSurfaceManager
 import com.roomhero.app.manager.VacuumManager
 import com.roomhero.app.manager.VacuumTrailManager
 import com.roomhero.app.viewmodel.AppMode
-import com.roomhero.app.viewmodel.defaultGameDuration
 import com.roomhero.app.viewmodel.GamePhase
 import com.roomhero.app.viewmodel.GameStateManager
 import kotlinx.coroutines.coroutineScope
@@ -47,7 +46,7 @@ import kotlinx.coroutines.launch
 fun GameStage() {
     val sessionId by GameStateManager.sessionId.collectAsState()
     val welcomeStage by WelcomeController.stage.collectAsState()
-    val videoWindowId by WelcomeController.videoWindowId.collectAsState()
+    val gameState by GameStateManager.gameState.collectAsState()
     var hasPaused by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
@@ -61,18 +60,13 @@ fun GameStage() {
     }
 
     // 根据 Welcome Space 状态打开不同窗口
-    LaunchedEffect(welcomeStage, videoWindowId) {
+    LaunchedEffect(welcomeStage) {
         when (welcomeStage) {
-            WelcomeController.Stage.Welcome -> context.openWindowContainer("Welcome")
-            WelcomeController.Stage.Video -> {
-                // 进入教程视频时关闭大厅，避免视频解码 + 大厅 UI 双重占用
-                navigator.closeWindowContainer("Welcome")
-                videoWindowId?.let { context.openWindowContainer(it) }
+            WelcomeController.Stage.Welcome -> {
+                context.openWindowContainer("Welcome")
             }
             WelcomeController.Stage.Dismissed -> {
-                // 关闭教程视频与大厅窗口，只保留 HUD，降低 Emulator 运行负载
                 navigator.closeWindowContainer("Welcome")
-                videoWindowId?.let { navigator.closeWindowContainer(it) }
                 context.openWindowContainer("HUD")
             }
         }
@@ -153,13 +147,15 @@ private fun CleanModeStage() {
             content.addEntity(VacuumTrailManager.root)
             content.addEntity(RewardManager.root)
 
-            // 1. 先进入配置阶段，等待用户选择区域/污渍/工具
-            GameStateManager.enterConfig()
-            while (GameStateManager.gameState.value.phase == GamePhase.Config) {
-                delay(100)
+            // 若已从 Welcome Space 完成配置（phase 为 Ready 或更后），则跳过配置等待。
+            if (GameStateManager.gameState.value.phase == GamePhase.Config) {
+                GameStateManager.enterConfig()
+                while (GameStateManager.gameState.value.phase == GamePhase.Config) {
+                    delay(100)
+                }
             }
 
-            // 2. 用户确认后开始扫描并生成污渍
+            // 开始扫描并生成污渍
             val config = GameStateManager.gameState.value.cleaningConfig
             val surface = RoomSurfaceManager.awaitFloor(timeoutMillis = 5000L)
             HandTrackingManager.start()
@@ -172,6 +168,7 @@ private fun CleanModeStage() {
                 stain = config.tasks.firstOrNull()?.stainType,
             )
             GameStateManager.setReady(DirtManager.totalCount())
+            GameStateManager.startGame()
 
             coroutineScope {
                 launch {
@@ -209,7 +206,7 @@ private fun CleanModeStage() {
                 launch {
                     while (isActive) {
                         val previous = GameStateManager.gameState.value
-                        if (previous.isPlaying && previous.timeRemaining > 0) {
+                        if (previous.isPlaying) {
                             delay(1000)
                             GameStateManager.tick()
                             ProfileManager.tickCalories(
@@ -226,19 +223,18 @@ private fun CleanModeStage() {
                                     hmdPosition = VacuumManager.currentPosition,
                                     floorY = surface.floorY,
                                 )
-                                val elapsed = defaultGameDuration - current.timeRemaining
                                 ProfileManager.finishSession(
                                     mode = AppMode.Clean,
                                     score = current.score,
                                     progressPercent = current.progressPercent,
-                                    elapsedSeconds = elapsed,
+                                    elapsedSeconds = current.elapsedSeconds,
                                     xpGained = current.xpGained,
                                 )
                                 AchievementManager.onGameFinished(
                                     mode = AppMode.Clean,
                                     score = current.score,
                                     progressPercent = current.progressPercent,
-                                    elapsedSeconds = elapsed,
+                                    elapsedSeconds = current.elapsedSeconds,
                                     completedCount = current.completedTargets,
                                 )
                                 ChallengeManager.onDirtCleaned(current.completedTargets)
@@ -275,13 +271,15 @@ private fun OrganizeModeStage() {
             content.addEntity(VacuumManager.root)
             content.addEntity(RewardManager.root)
 
-            // 1. 配置阶段：等待用户在 HUD 选择扫描基线或直接开始
-            GameStateManager.enterConfig()
-            while (GameStateManager.gameState.value.phase == GamePhase.Config) {
-                delay(100)
+            // 若已从 Welcome Space 完成配置，则跳过配置等待。
+            if (GameStateManager.gameState.value.phase == GamePhase.Config) {
+                GameStateManager.enterConfig()
+                while (GameStateManager.gameState.value.phase == GamePhase.Config) {
+                    delay(100)
+                }
             }
 
-            // 2. 如果没有整洁基线，先扫描并保存
+            // 如果没有整洁基线，先扫描并保存
             val baseline = RoomBaselineManager.loadBaseline()
             if (baseline == null) {
                 RoomBaselineManager.scanAndSaveBaseline()
@@ -300,6 +298,7 @@ private fun OrganizeModeStage() {
             VacuumManager.start()
             ProfileManager.startSession(mode = AppMode.Organize)
             GameStateManager.setReady(OrganizeManager.totalCount())
+            GameStateManager.startGame()
 
             coroutineScope {
                 launch {
@@ -326,7 +325,7 @@ private fun OrganizeModeStage() {
                 launch {
                     while (isActive) {
                         val previous = GameStateManager.gameState.value
-                        if (previous.isPlaying && previous.timeRemaining > 0) {
+                        if (previous.isPlaying) {
                             delay(1000)
                             GameStateManager.tick()
                             ProfileManager.tickCalories(mode = AppMode.Organize)
@@ -339,19 +338,18 @@ private fun OrganizeModeStage() {
                                     hmdPosition = VacuumManager.currentPosition,
                                     floorY = surface.position.y,
                                 )
-                                val elapsed = defaultGameDuration - current.timeRemaining
                                 ProfileManager.finishSession(
                                     mode = AppMode.Organize,
                                     score = current.score,
                                     progressPercent = current.progressPercent,
-                                    elapsedSeconds = elapsed,
+                                    elapsedSeconds = current.elapsedSeconds,
                                     xpGained = current.xpGained,
                                 )
                                 AchievementManager.onGameFinished(
                                     mode = AppMode.Organize,
                                     score = current.score,
                                     progressPercent = current.progressPercent,
-                                    elapsedSeconds = elapsed,
+                                    elapsedSeconds = current.elapsedSeconds,
                                     completedCount = current.completedTargets,
                                 )
                                 ChallengeManager.onItemsOrganized(current.completedTargets)
@@ -395,6 +393,7 @@ private fun FurnitureModeStage() {
             VacuumManager.start()
             ProfileManager.startSession(mode = AppMode.Furniture)
             GameStateManager.setReady(0)
+            GameStateManager.startGame()
 
             coroutineScope {
                 launch {
@@ -411,7 +410,7 @@ private fun FurnitureModeStage() {
                 launch {
                     while (isActive) {
                         val previous = GameStateManager.gameState.value
-                        if (previous.isPlaying && previous.timeRemaining > 0) {
+                        if (previous.isPlaying) {
                             delay(1000)
                             GameStateManager.tick()
                             ProfileManager.tickCalories(mode = AppMode.Furniture)
@@ -422,12 +421,11 @@ private fun FurnitureModeStage() {
                                 AchievementManager.onFurnitureLayoutSaved()
                                 ChallengeManager.onLayoutSaved()
                                 ChallengeManager.onGameFinished(AppMode.Furniture)
-                                val elapsed = defaultGameDuration - current.timeRemaining
                                 ProfileManager.finishSession(
                                     mode = AppMode.Furniture,
                                     score = current.score,
                                     progressPercent = current.progressPercent,
-                                    elapsedSeconds = elapsed,
+                                    elapsedSeconds = current.elapsedSeconds,
                                     xpGained = current.xpGained,
                                 )
                                 RewardManager.prepare(

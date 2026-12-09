@@ -33,12 +33,12 @@ private const val MET_FURNITURE = 3.5f
 /**
  * 锻炼到的肌肉群。
  */
-enum class MuscleGroup(val displayName: String, val emoji: String) {
-    ARMS("手臂", "💪"),
-    SHOULDERS("肩膀", "🙆"),
-    BACK("背部", "🦍"),
-    CORE("核心", "🧘"),
-    LEGS("腿部", "🦵"),
+enum class MuscleGroup(val displayName: String) {
+    ARMS("手臂"),
+    SHOULDERS("肩膀"),
+    BACK("背部"),
+    CORE("核心"),
+    LEGS("腿部"),
 }
 
 /**

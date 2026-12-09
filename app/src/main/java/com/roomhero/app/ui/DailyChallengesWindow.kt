@@ -22,7 +22,7 @@ import com.roomhero.app.manager.ChallengeProgress
 /**
  * 每日挑战 / 任务窗口。
  *
- * 显示今日 5 个挑战目标及当前进度，完成后显示 ✅。
+ * 显示今日 5 个挑战目标及当前进度。
  */
 @Composable
 fun WindowContainerScope.DailyChallengesWindow(
@@ -65,7 +65,7 @@ private fun ChallengeItemRow(item: ChallengeProgress) {
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "${if (item.isCompleted) "✅" else "⬜"} ${item.type.title}",
+                text = "${if (item.isCompleted) "[已完成] " else ""}${item.type.title}",
                 fontSize = 24.sp,
             )
             Text(
