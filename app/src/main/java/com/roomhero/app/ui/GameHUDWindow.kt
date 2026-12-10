@@ -23,6 +23,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -31,7 +32,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pico.spatial.ui.design.Button
@@ -43,6 +43,7 @@ import com.pico.spatial.ui.platform.containers.WindowContainerScope
 import com.pico.spatial.ui.platform.containers.closeWindowContainer
 import com.pico.spatial.ui.platform.containers.openWindowContainer
 import kotlinx.coroutines.launch
+import com.pico.spatial.core.math.Vector3
 import com.roomhero.app.manager.Achievement
 import com.roomhero.app.manager.AchievementManager
 import com.roomhero.app.manager.DirtManager
@@ -53,10 +54,12 @@ import com.roomhero.app.manager.MuscleGroup
 import com.roomhero.app.manager.OrganizeManager
 import com.roomhero.app.manager.PerformanceManager
 import com.roomhero.app.manager.ProfileManager
+import com.roomhero.app.manager.RoomScanManager
 import com.roomhero.app.manager.SettingsManager
 import com.roomhero.app.manager.VacuumManager
 import com.roomhero.app.manager.WelcomeController
 import com.roomhero.app.ui.system.GlassPanel
+import com.roomhero.app.ui.system.GlowButton
 import com.roomhero.app.ui.system.MapTarget
 import com.roomhero.app.ui.system.MiniMap
 import com.roomhero.app.ui.system.StatusBar
@@ -79,7 +82,6 @@ fun WindowContainerScope.GameHUDWindow() {
     val newUnlocks by AchievementManager.newUnlocks.collectAsState()
     val settings by SettingsManager.settings.collectAsState()
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     val navigator = LocalSpatialNavigator.current
     val themeColor = AppTheme.primaryFor(gameState.mode)
 
@@ -92,6 +94,37 @@ fun WindowContainerScope.GameHUDWindow() {
                 else -> 0
             }
             delay(100)
+        }
+    }
+
+    // 小地图目标点实时刷新（清洁/整理模式）
+    val scanCenter = RoomScanManager.getResult()?.center
+    LaunchedEffect(gameState.phase, gameState.mode, scanCenter) {
+        if (scanCenter == null) return@LaunchedEffect
+        while (isActive) {
+            val targets = when (gameState.mode) {
+                AppMode.Clean -> MiniMapManager.projectTargets(
+                    positions = DirtManager.remainingPositions().map { AppTheme.accentOrange to it },
+                    center = scanCenter,
+                    scale = 2f,
+                )
+                AppMode.Organize -> MiniMapManager.projectTargets(
+                    positions = OrganizeManager.remainingItems().map { (pos, color4) ->
+                        androidx.compose.ui.graphics.Color(
+                            color4.red.coerceIn(0f, 1f),
+                            color4.green.coerceIn(0f, 1f),
+                            color4.blue.coerceIn(0f, 1f),
+                        ) to pos
+                    },
+                    center = scanCenter,
+                    scale = 2f,
+                )
+                else -> emptyList()
+            }
+            MiniMapManager.setTargets(
+                if (gameState.phase == GamePhase.Playing || gameState.phase == GamePhase.Ready) targets else emptyList(),
+            )
+            delay(500)
         }
     }
 
@@ -113,28 +146,34 @@ fun WindowContainerScope.GameHUDWindow() {
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val backToLobby: () -> Unit = {
+                        scope.launch {
+                            navigator.closeWindowContainer("HUD")
+                            WelcomeController.reset()
+                        }
+                        Unit
+                    }
+
                     when (gameState.phase) {
-                        GamePhase.Scanning -> ScanningPanel()
+                        GamePhase.Scanning -> ScanningPanel(
+                            onBackToLobby = backToLobby,
+                        )
                         GamePhase.Ready -> ReadyPanel(
                             mode = gameState.mode,
                             totalTargets = gameState.totalTargets,
                             onStart = { GameStateManager.startGame() },
+                            onBackToLobby = backToLobby,
                         )
                         GamePhase.Playing -> PlayingPanel(
                             mode = gameState.mode,
                             progress = gameState.progressPercent,
                             combo = combo,
+                            onBackToLobby = backToLobby,
                         )
                         GamePhase.Finished -> FinishedPanel(
                             gameState = gameState,
                             onReplay = { GameStateManager.reset() },
-                            onBackToLobby = {
-                                scope.launch {
-                                    navigator.closeWindowContainer("HUD")
-                                    context.openWindowContainer("Welcome")
-                                    WelcomeController.reset()
-                                }
-                            },
+                            onBackToLobby = backToLobby,
                         )
                         else -> {}
                     }
@@ -372,7 +411,9 @@ private fun ToolCard(toolName: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ScanningPanel() {
+private fun ScanningPanel(
+    onBackToLobby: () -> Unit,
+) {
     GlassPanel(
         modifier = Modifier.width(420.dp),
         glowColor = AppTheme.glowCyan,
@@ -418,6 +459,11 @@ private fun ScanningPanel() {
                 fontSize = 18.sp,
                 color = AppTheme.textSecondary,
             )
+            GlowButton(
+                text = "返回大厅",
+                onClick = onBackToLobby,
+                accentColor = AppTheme.textSecondary,
+            )
         }
     }
 }
@@ -427,6 +473,7 @@ private fun ReadyPanel(
     mode: AppMode,
     totalTargets: Int,
     onStart: () -> Unit,
+    onBackToLobby: () -> Unit,
 ) {
     val themeColor = AppTheme.primaryFor(mode)
     GlassPanel(
@@ -458,6 +505,11 @@ private fun ReadyPanel(
             ) {
                 Text(text = modeStartLabel(mode), fontSize = 24.sp)
             }
+            GlowButton(
+                text = "返回大厅",
+                onClick = onBackToLobby,
+                accentColor = AppTheme.textSecondary,
+            )
         }
     }
 }
@@ -467,35 +519,58 @@ private fun PlayingPanel(
     mode: AppMode,
     progress: Int,
     combo: Int,
+    onBackToLobby: () -> Unit,
 ) {
     val themeColor = AppTheme.primaryFor(mode)
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = modeProgressLabel(mode),
-            fontSize = 22.sp,
-            color = AppTheme.textSecondary,
-        )
-        Text(
-            text = "$progress%",
-            fontSize = 72.sp,
-            color = themeColor,
-        )
-        Box(
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
             modifier = Modifier
-                .width(320.dp)
-                .padding(top = 8.dp)
+                .align(Alignment.Center)
                 .drawBehind {
                     drawRoundRect(
-                        color = AppTheme.textSecondary.copy(alpha = 0.15f),
-                        size = Size(size.width, 10.dp.toPx()),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx(), 5.dp.toPx()),
+                        color = AppTheme.surfaceDeep.copy(alpha = 0.45f),
+                        size = Size(size.width + 48.dp.toPx(), size.height + 32.dp.toPx()),
+                        topLeft = Offset(-24.dp.toPx(), -16.dp.toPx()),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(24.dp.toPx(), 24.dp.toPx()),
                     )
-                    drawRoundRect(
-                        color = themeColor,
-                        size = Size(size.width * progress / 100f, 10.dp.toPx()),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx(), 5.dp.toPx()),
-                    )
-                },
+                }
+                .padding(horizontal = 32.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = modeProgressLabel(mode),
+                fontSize = 22.sp,
+                color = AppTheme.textSecondary,
+            )
+            Text(
+                text = "$progress%",
+                fontSize = 72.sp,
+                color = themeColor,
+            )
+            Box(
+                modifier = Modifier
+                    .width(320.dp)
+                    .padding(top = 8.dp)
+                    .drawBehind {
+                        drawRoundRect(
+                            color = AppTheme.textSecondary.copy(alpha = 0.15f),
+                            size = Size(size.width, 10.dp.toPx()),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx(), 5.dp.toPx()),
+                        )
+                        drawRoundRect(
+                            color = themeColor,
+                            size = Size(size.width * progress / 100f, 10.dp.toPx()),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx(), 5.dp.toPx()),
+                        )
+                    },
+            )
+        }
+
+        GlowButton(
+            text = "返回大厅",
+            onClick = onBackToLobby,
+            accentColor = AppTheme.textSecondary,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
         )
     }
 }
@@ -544,7 +619,7 @@ private fun FinishedPanel(
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Button(
                     onClick = onReplay,
                     colors = ButtonDefaults.buttonColors(
@@ -553,7 +628,7 @@ private fun FinishedPanel(
                     ),
                     size = ButtonDefaults.Regular,
                 ) {
-                    Text(text = "再玩一次", fontSize = 22.sp)
+                    Text(text = "再玩一次", fontSize = 26.sp)
                 }
                 Button(
                     onClick = onBackToLobby,
@@ -563,7 +638,7 @@ private fun FinishedPanel(
                     ),
                     size = ButtonDefaults.Regular,
                 ) {
-                    Text(text = "返回大厅", fontSize = 22.sp)
+                    Text(text = "返回大厅", fontSize = 26.sp)
                 }
             }
         }

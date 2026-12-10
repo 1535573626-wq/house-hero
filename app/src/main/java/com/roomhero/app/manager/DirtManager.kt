@@ -385,6 +385,9 @@ object DirtManager {
     fun remainingCount(): Int = stainPieces.size
     fun totalCount(): Int = stainPieces.size
 
+    /** 剩余污渍的世界坐标，用于小地图投影。 */
+    fun remainingPositions(): List<Vector3> = stainPieces.map { it.worldPos }
+
     /** 当前清洁连击数。 */
     fun currentCombo(): Int = comboCount
 

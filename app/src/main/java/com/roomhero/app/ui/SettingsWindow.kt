@@ -20,6 +20,8 @@ import com.pico.spatial.ui.design.Switch
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.platform.containers.WindowContainerScope
 import com.roomhero.app.manager.ParticleDensity
+import com.roomhero.app.manager.RoomBaselineManager
+import com.roomhero.app.manager.RoomScanManager
 import com.roomhero.app.manager.SettingsManager
 
 /**
@@ -78,6 +80,28 @@ fun WindowContainerScope.SettingsWindow(
                     ) {
                         Text(text = density.label, fontSize = 20.sp)
                     }
+                }
+            }
+
+            // 重新扫描房间
+            val showConfirmRescan = remember { mutableStateOf(false) }
+            if (showConfirmRescan.value) {
+                Text(text = "重新扫描会清除当前房间地图，下次进入模式时重新扫描。", fontSize = 22.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Button(onClick = {
+                        RoomScanManager.clear()
+                        RoomBaselineManager.clear()
+                        showConfirmRescan.value = false
+                    }) {
+                        Text(text = "确认", fontSize = 22.sp)
+                    }
+                    Button(onClick = { showConfirmRescan.value = false }) {
+                        Text(text = "取消", fontSize = 22.sp)
+                    }
+                }
+            } else {
+                Button(onClick = { showConfirmRescan.value = true }) {
+                    Text(text = "重新扫描房间", fontSize = 24.sp)
                 }
             }
 

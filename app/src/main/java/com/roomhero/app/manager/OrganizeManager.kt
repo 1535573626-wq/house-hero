@@ -560,6 +560,13 @@ object OrganizeManager {
     fun totalCount(): Int = items.size
     fun remainingCount(): Int = items.count { !it.isPlaced }
 
+    /** 剩余待整理物品的世界坐标与颜色，用于小地图投影。 */
+    fun remainingItems(): List<Pair<Vector3, Color4>> = items
+        .filter { !it.isPlaced }
+        .mapNotNull { item ->
+            item.currentEntity.components[TransformComponent::class.java]?.position?.let { it to item.color }
+        }
+
     /** 当前整理连击数。 */
     fun currentCombo(): Int = comboCount
 

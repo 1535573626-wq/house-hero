@@ -31,6 +31,7 @@ import com.pico.spatial.ui.platform.containers.WindowContainerScope
 import com.pico.spatial.ui.platform.containers.openWindowContainer
 import com.roomhero.app.manager.ChallengeManager
 import com.roomhero.app.manager.CleaningTaskManager
+import com.roomhero.app.manager.MiniMapManager
 import com.roomhero.app.manager.ProfileManager
 import com.roomhero.app.manager.RoomBaselineManager
 import com.roomhero.app.manager.WelcomeController
@@ -38,7 +39,6 @@ import com.roomhero.app.model.CleaningZone
 import com.roomhero.app.model.StainType
 import com.roomhero.app.ui.system.GlassPanel
 import com.roomhero.app.ui.system.GlowButton
-import com.roomhero.app.ui.system.MapTarget
 import com.roomhero.app.ui.system.MiniMap
 import com.roomhero.app.ui.system.ModeCard
 import com.roomhero.app.ui.system.StatusBar
@@ -83,7 +83,6 @@ fun WindowContainerScope.WelcomeWindow() {
                         null -> LobbyLayout(
                             todayProgress = todayProgress,
                             onSelectMode = { selectedMode.value = it },
-                            miniMapTargets = emptyList(),
                         )
                         AppMode.Clean -> CleanConfigPanel(
                             onBack = { selectedMode.value = null },
@@ -133,8 +132,9 @@ fun WindowContainerScope.WelcomeWindow() {
 private fun LobbyLayout(
     todayProgress: Float,
     onSelectMode: (AppMode) -> Unit,
-    miniMapTargets: List<MapTarget>,
 ) {
+    val mapData by MiniMapManager.data.collectAsState()
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
@@ -178,8 +178,9 @@ private fun LobbyLayout(
         }
 
         MiniMap(
-            roomOutline = emptyList(),
-            targets = miniMapTargets,
+            roomOutline = mapData.outline,
+            targets = mapData.targets,
+            headingDegrees = mapData.heading,
             glowColor = AppTheme.glowCyan,
         )
     }
