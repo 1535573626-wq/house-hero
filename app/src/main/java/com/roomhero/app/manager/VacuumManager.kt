@@ -17,18 +17,20 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.atan2
+import kotlin.math.sqrt
 
 private const val VACUUM_DISTANCE = 0.8f
 
 /**
- * 管理虚拟清洁工具。
+ * 管理虚拟清洁工具光标。
  *
  * 锚定优先级：
  * 1. 手部追踪（用户徒手擦/拿抹布时）
  * 2. 右手柄（用户手持真实吸尘器/洗地机时）
- * 3. HMD 前方固定点（无追踪时的兜底）
+ * 3. HMD 前方固定点（无追踪时的兜底，Demo 中隐藏模型避免遮挡）
  *
- * 工具模型会显示在用户手/手柄位置，并带有朝向提示。
+ * 同时把 HMD 朝向同步给 [MiniMapManager]。
  */
 object VacuumManager {
     val root: Entity = Entity()
@@ -79,9 +81,7 @@ object VacuumManager {
 
     /**
      * 构建工具可视化模型。
-     * 吸尘器：长柄 + 球形吸头
-     * 洗地机：长柄 + 扁平底座
-     * 抹布：短柄 + 扁平圆盘
+     * 尺寸已缩小，避免在 Emulator/无追踪时遮挡画面。
      */
     private fun createToolVisual(tool: CleaningTool): Entity {
         val color = when (tool) {
@@ -97,12 +97,12 @@ object VacuumManager {
         return when (tool) {
             CleaningTool.VACUUM -> {
                 val head = Entity().apply {
-                    components.set(ModelComponent(MeshResource.createSphere(0.07f) ?: fallbackBox(), material))
-                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, 0.12f)
+                    components.set(ModelComponent(MeshResource.createSphere(0.04f) ?: fallbackBox(), material))
+                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, 0.07f)
                 }
                 val handle = Entity().apply {
-                    components.set(ModelComponent(MeshResource.createBox(Vector3(0.04f, 0.04f, 0.35f), 0f) ?: fallbackBox(), material))
-                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, -0.06f)
+                    components.set(ModelComponent(MeshResource.createBox(Vector3(0.025f, 0.025f, 0.22f), 0f) ?: fallbackBox(), material))
+                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, -0.04f)
                 }
                 Entity().apply {
                     addChild(head)
@@ -111,12 +111,12 @@ object VacuumManager {
             }
             CleaningTool.MOP -> {
                 val pad = Entity().apply {
-                    components.set(ModelComponent(MeshResource.createBox(Vector3(0.20f, 0.03f, 0.14f), 0f) ?: fallbackBox(), material))
-                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, 0.10f)
+                    components.set(ModelComponent(MeshResource.createBox(Vector3(0.12f, 0.02f, 0.08f), 0f) ?: fallbackBox(), material))
+                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, 0.06f)
                 }
                 val handle = Entity().apply {
-                    components.set(ModelComponent(MeshResource.createBox(Vector3(0.04f, 0.04f, 0.40f), 0f) ?: fallbackBox(), material))
-                    components[TransformComponent::class.java]?.position = Vector3(0f, 0.04f, -0.12f)
+                    components.set(ModelComponent(MeshResource.createBox(Vector3(0.025f, 0.025f, 0.25f), 0f) ?: fallbackBox(), material))
+                    components[TransformComponent::class.java]?.position = Vector3(0f, 0.025f, -0.08f)
                 }
                 Entity().apply {
                     addChild(pad)
@@ -125,12 +125,12 @@ object VacuumManager {
             }
             CleaningTool.CLOTH -> {
                 val pad = Entity().apply {
-                    components.set(ModelComponent(MeshResource.createSphere(0.06f) ?: fallbackBox(), material))
-                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, 0.06f)
+                    components.set(ModelComponent(MeshResource.createSphere(0.035f) ?: fallbackBox(), material))
+                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, 0.035f)
                 }
                 val handle = Entity().apply {
-                    components.set(ModelComponent(MeshResource.createBox(Vector3(0.03f, 0.03f, 0.12f), 0f) ?: fallbackBox(), material))
-                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, -0.03f)
+                    components.set(ModelComponent(MeshResource.createBox(Vector3(0.02f, 0.02f, 0.08f), 0f) ?: fallbackBox(), material))
+                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, -0.02f)
                 }
                 Entity().apply {
                     addChild(pad)
@@ -141,7 +141,7 @@ object VacuumManager {
     }
 
     private fun fallbackBox(): MeshResource =
-        MeshResource.createBox(Vector3(0.10f, 0.10f, 0.10f), 0f)
+        MeshResource.createBox(Vector3(0.05f, 0.05f, 0.05f), 0f)
             ?: throw IllegalStateException("Unable to create fallback mesh")
 
     /**
@@ -159,42 +159,68 @@ object VacuumManager {
     }
 
     private fun updatePosition() {
-        // 1. 优先使用手部追踪位置（用户徒手擦/拿抹布时）
+        val transform = root.components[TransformComponent::class.java] ?: return
+
+        // 1. 优先使用手部追踪位置
         if (HandTrackingManager.isTracking) {
             val handPos = HandTrackingManager.currentHandPosition
-            root.components[TransformComponent::class.java]?.apply {
+            transform.apply {
                 position = handPos
                 quaternion = Quat.identity()
+                scaleVector = Vector3(1f)
             }
             currentPosition = handPos
+            updateHeadingFromTransform(transform)
             return
         }
 
-        // 2. 其次使用右手柄位置（用户手持真实吸尘器/洗地机时）
+        // 2. 其次使用右手柄位置
         val controllerData = controllerProvider?.latestData
         val rightController = controllerData?.right
         if (rightController != null) {
             val pos = rightController.position
             val rot = rightController.rotation
-            root.components[TransformComponent::class.java]?.apply {
+            transform.apply {
                 position = pos
                 quaternion = rot
+                scaleVector = Vector3(1f)
             }
             currentPosition = pos
+            updateHeadingFromRotation(rot)
             return
         }
 
-        // 3. 回退到 HMD 前方固定点
+        // 3. 回退到 HMD 前方固定点；无真机/Emulator 时将工具移到视野下方避免遮挡
         val provider = hmdProvider ?: return
         val pose = provider.latestData.hmdPose
 
-        val forward = pose.rotation.rotateVector(Vector3(0f, 0f, -1f))
-        val position = pose.position + forward * VACUUM_DISTANCE
-
-        root.components[TransformComponent::class.java]?.apply {
-            this.position = position
+        transform.apply {
+            // 放在 HMD 正下方 10 米处，既保留逻辑光标又不可见
+            position = pose.position + Vector3(0f, -10f, 0f)
             quaternion = pose.rotation
+            scaleVector = Vector3(1f)
         }
-        currentPosition = position
+        currentPosition = pose.position + Vector3(0f, -10f, 0f)
+        updateHeadingFromRotation(pose.rotation)
+    }
+
+    private fun updateHeadingFromTransform(transform: TransformComponent) {
+        updateHeadingFromRotation(transform.quaternion)
+    }
+
+    private fun updateHeadingFromRotation(rotation: Quat) {
+        // 从四元数提取 yaw（绕 Y 轴旋转）
+        val yaw = quaternionToYaw(rotation)
+        MiniMapManager.setHeading(Math.toDegrees(yaw).toFloat())
+    }
+
+    private fun quaternionToYaw(q: Quat): Double {
+        val x = q.x
+        val y = q.y
+        val z = q.z
+        val w = q.w
+        val siny = 2.0 * (w * y - z * x)
+        val cosy = 1.0 - 2.0 * (x * x + y * y)
+        return atan2(siny, cosy)
     }
 }

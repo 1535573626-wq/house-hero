@@ -26,11 +26,13 @@ import com.roomhero.app.manager.FeedbackManager
 import com.roomhero.app.manager.FurnitureAnchorManager
 import com.roomhero.app.manager.FurnitureManager
 import com.roomhero.app.manager.HandTrackingManager
+import com.roomhero.app.manager.MiniMapManager
 import com.roomhero.app.manager.OrganizeManager
 import com.roomhero.app.manager.PerformanceManager
 import com.roomhero.app.manager.ProfileManager
 import com.roomhero.app.manager.RewardManager
 import com.roomhero.app.manager.RoomBaselineManager
+import com.roomhero.app.manager.RoomScanManager
 import com.roomhero.app.manager.RoomSurfaceManager
 import com.roomhero.app.manager.VacuumManager
 import com.roomhero.app.manager.VacuumTrailManager
@@ -60,14 +62,22 @@ fun GameStage() {
     }
 
     // 根据 Welcome Space 状态打开不同窗口
+    // 首次进入模式时先进行房间扫描
     LaunchedEffect(welcomeStage) {
         when (welcomeStage) {
             WelcomeController.Stage.Welcome -> {
+                navigator.closeWindowContainer("HUD")
                 context.openWindowContainer("Welcome")
             }
             WelcomeController.Stage.Dismissed -> {
                 navigator.closeWindowContainer("Welcome")
                 context.openWindowContainer("HUD")
+                if (!RoomScanManager.hasScan()) {
+                    val savedTargets = GameStateManager.gameState.value.totalTargets
+                    GameStateManager.startScanning()
+                    RoomScanManager.scan()
+                    GameStateManager.setReady(savedTargets)
+                }
             }
         }
     }
@@ -90,6 +100,10 @@ fun GameStage() {
     }
 
     if (welcomeStage == WelcomeController.Stage.Dismissed) {
+        if (gameState.phase == GamePhase.Scanning) {
+            // 扫描阶段不启动具体模式舞台，扫描 UI 由 HUD 负责显示
+            return
+        }
         key(sessionId) {
             MainStageContent()
         }

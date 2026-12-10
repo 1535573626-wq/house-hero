@@ -6,13 +6,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -20,6 +26,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -38,14 +45,21 @@ import com.pico.spatial.ui.platform.containers.openWindowContainer
 import kotlinx.coroutines.launch
 import com.roomhero.app.manager.Achievement
 import com.roomhero.app.manager.AchievementManager
+import com.roomhero.app.manager.DirtManager
 import com.roomhero.app.manager.FurnitureManager
 import com.roomhero.app.manager.HandTrackingManager
+import com.roomhero.app.manager.MiniMapManager
 import com.roomhero.app.manager.MuscleGroup
+import com.roomhero.app.manager.OrganizeManager
 import com.roomhero.app.manager.PerformanceManager
 import com.roomhero.app.manager.ProfileManager
-import com.roomhero.app.manager.RewardManager
 import com.roomhero.app.manager.SettingsManager
+import com.roomhero.app.manager.VacuumManager
 import com.roomhero.app.manager.WelcomeController
+import com.roomhero.app.ui.system.GlassPanel
+import com.roomhero.app.ui.system.MapTarget
+import com.roomhero.app.ui.system.MiniMap
+import com.roomhero.app.ui.system.StatusBar
 import com.roomhero.app.viewmodel.AppMode
 import com.roomhero.app.viewmodel.GamePhase
 import com.roomhero.app.viewmodel.GameStateManager
@@ -54,8 +68,7 @@ import java.util.concurrent.TimeUnit
 /**
  * 游戏主 HUD。
  *
- * 游戏中保持极简：Playing 阶段只显示大百分比 + 右上角圆形计时器，
- * Finished 阶段显示简短结算。配置与模式选择全部交给 Welcome Space。
+ * 统一风格：状态栏 + 中央大百分比/进度条 + 左侧连击徽章 + 右侧小地图/计时器/工具卡。
  */
 @Composable
 fun WindowContainerScope.GameHUDWindow() {
@@ -70,63 +83,146 @@ fun WindowContainerScope.GameHUDWindow() {
     val navigator = LocalSpatialNavigator.current
     val themeColor = AppTheme.primaryFor(gameState.mode)
 
+    var combo by remember { mutableIntStateOf(0) }
+    LaunchedEffect(gameState.phase, gameState.mode) {
+        while (true) {
+            combo = when (gameState.mode) {
+                AppMode.Clean -> DirtManager.currentCombo()
+                AppMode.Organize -> OrganizeManager.currentCombo()
+                else -> 0
+            }
+            delay(100)
+        }
+    }
+
     PicoTheme {
         Box(
             modifier = Modifier
-                .windowConstraints(minWidth = 420.dp, minHeight = 220.dp)
+                .windowConstraints(minWidth = 960.dp, minHeight = 560.dp)
                 .fillMaxSize()
                 .background(Color.Transparent)
                 .padding(20.dp),
         ) {
             Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                when (gameState.phase) {
-                    GamePhase.Ready -> ReadyPanel(
-                        mode = gameState.mode,
-                        totalTargets = gameState.totalTargets,
-                        onStart = { GameStateManager.startGame() },
-                    )
-                    GamePhase.Playing -> PlayingPanel(
-                        mode = gameState.mode,
-                        progress = gameState.progressPercent,
-                    )
-                    GamePhase.Finished -> FinishedPanel(
-                        gameState = gameState,
-                        onReplay = { GameStateManager.reset() },
-                        onBackToLobby = {
-                            scope.launch {
-                                navigator.closeWindowContainer("HUD")
-                                context.openWindowContainer("Welcome")
-                                WelcomeController.reset()
-                            }
-                        },
-                    )
-                    else -> {}
-                }
+                StatusBar(title = statusTitleFor(gameState.mode))
 
-                HandGestureHint(gameState)
-                AchievementToast(newUnlocks)
-
-                if (settings.showPerfHud) {
-                    Text(
-                        text = "FPS $fps | ${String.format("%.1f", frameTimeMs)}ms | Entities $entityCount",
-                        fontSize = 14.sp,
-                        color = Color.White.copy(alpha = 0.5f),
-                    )
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when (gameState.phase) {
+                        GamePhase.Scanning -> ScanningPanel()
+                        GamePhase.Ready -> ReadyPanel(
+                            mode = gameState.mode,
+                            totalTargets = gameState.totalTargets,
+                            onStart = { GameStateManager.startGame() },
+                        )
+                        GamePhase.Playing -> PlayingPanel(
+                            mode = gameState.mode,
+                            progress = gameState.progressPercent,
+                            combo = combo,
+                        )
+                        GamePhase.Finished -> FinishedPanel(
+                            gameState = gameState,
+                            onReplay = { GameStateManager.reset() },
+                            onBackToLobby = {
+                                scope.launch {
+                                    navigator.closeWindowContainer("HUD")
+                                    context.openWindowContainer("Welcome")
+                                    WelcomeController.reset()
+                                }
+                            },
+                        )
+                        else -> {}
+                    }
                 }
             }
 
-            if (gameState.phase == GamePhase.Playing) {
-                CircularTimer(
-                    modifier = Modifier.align(Alignment.TopEnd),
-                    elapsedSeconds = gameState.elapsedSeconds,
-                    themeColor = themeColor,
-                    mode = gameState.mode,
+            // 右侧悬浮信息区
+            RightInfoColumn(
+                mode = gameState.mode,
+                phase = gameState.phase,
+                elapsedSeconds = gameState.elapsedSeconds,
+                score = gameState.score,
+                themeColor = themeColor,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
+
+            // 左下角连击（仅清洁/整理 Playing）
+            if (gameState.phase == GamePhase.Playing && combo > 1 && gameState.mode != AppMode.Furniture) {
+                ComboBadge(
+                    combo = combo,
+                    modifier = Modifier.align(Alignment.CenterStart),
                 )
             }
+
+            // 右下角当前工具卡（仅清洁）
+            if (gameState.mode == AppMode.Clean) {
+                ToolCard(
+                    toolName = VacuumManager.currentTool().label,
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                )
+            }
+
+            // 手势提示
+            HandGestureHint(gameState)
+
+            // 成就提示
+            AchievementToast(newUnlocks)
+
+            // Perf HUD
+            if (settings.showPerfHud) {
+                Text(
+                    text = "FPS $fps | ${String.format("%.1f", frameTimeMs)}ms | Entities $entityCount",
+                    fontSize = 14.sp,
+                    color = AppTheme.textMuted,
+                    modifier = Modifier.align(Alignment.BottomStart),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RightInfoColumn(
+    mode: AppMode,
+    phase: GamePhase,
+    elapsedSeconds: Int,
+    score: Int,
+    themeColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val mapData by MiniMapManager.data.collectAsState()
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        MiniMap(
+            roomOutline = mapData.outline,
+            targets = mapData.targets,
+            headingDegrees = mapData.heading,
+            glowColor = themeColor,
+        )
+
+        if (phase == GamePhase.Playing || phase == GamePhase.Finished) {
+            CircularTimer(
+                elapsedSeconds = elapsedSeconds,
+                themeColor = themeColor,
+                mode = mode,
+            )
+        }
+
+        if (phase == GamePhase.Playing || phase == GamePhase.Finished) {
+            InfoCard(
+                label = "当前得分",
+                value = "$score",
+                accentColor = themeColor,
+            )
         }
     }
 }
@@ -140,10 +236,10 @@ private fun CircularTimer(
 ) {
     Box(
         modifier = modifier
-            .size(96.dp)
+            .size(88.dp)
             .drawBehind {
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.10f),
+                    color = AppTheme.textSecondary.copy(alpha = 0.10f),
                     radius = size.minDimension / 2f,
                 )
                 drawArc(
@@ -160,13 +256,167 @@ private fun CircularTimer(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = formatElapsed(elapsedSeconds),
-                fontSize = 22.sp,
-                color = Color.White,
+                fontSize = 20.sp,
+                color = AppTheme.textPrimary,
             )
             Text(
                 text = modeShortLabel(mode),
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 color = themeColor,
+            )
+        }
+    }
+}
+
+@Composable
+private fun InfoCard(
+    label: String,
+    value: String,
+    accentColor: Color,
+) {
+    GlassPanel(
+        modifier = Modifier.width(140.dp),
+        glowColor = accentColor.copy(alpha = 0.3f),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = value,
+                fontSize = 26.sp,
+                color = accentColor,
+            )
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                color = AppTheme.textSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ComboBadge(combo: Int, modifier: Modifier = Modifier) {
+    GlassPanel(
+        modifier = modifier.size(110.dp),
+        highlighted = true,
+        glowColor = AppTheme.accentOrange,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = "连击",
+                fontSize = 16.sp,
+                color = AppTheme.textSecondary,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "x",
+                    fontSize = 22.sp,
+                    color = AppTheme.accentOrange,
+                )
+                Text(
+                    text = "$combo",
+                    fontSize = 42.sp,
+                    color = AppTheme.accentOrange,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolCard(toolName: String, modifier: Modifier = Modifier) {
+    GlassPanel(
+        modifier = modifier.width(160.dp),
+        glowColor = AppTheme.glowCyanDim,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "当前工具",
+                fontSize = 14.sp,
+                color = AppTheme.textSecondary,
+            )
+            Text(
+                text = toolName,
+                fontSize = 24.sp,
+                color = AppTheme.textPrimary,
+            )
+            // 电量槽占位
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .drawBehind {
+                        drawRoundRect(
+                            color = AppTheme.textSecondary.copy(alpha = 0.2f),
+                            size = Size(size.width, 6.dp.toPx()),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                        )
+                        drawRoundRect(
+                            color = AppTheme.glowCyan,
+                            size = Size(size.width * 0.7f, 6.dp.toPx()),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                        )
+                    },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScanningPanel() {
+    GlassPanel(
+        modifier = Modifier.width(420.dp),
+        glowColor = AppTheme.glowCyan,
+    ) {
+        Column(
+            modifier = Modifier.padding(40.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(120.dp)
+                    .drawBehind {
+                        drawCircle(
+                            color = AppTheme.glowCyan.copy(alpha = 0.15f),
+                            radius = size.minDimension / 2f,
+                            style = Stroke(width = 8.dp.toPx()),
+                        )
+                        drawArc(
+                            color = AppTheme.glowCyan,
+                            startAngle = -90f,
+                            sweepAngle = 270f,
+                            useCenter = false,
+                            style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round),
+                            size = Size(size.width, size.height),
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "扫描中",
+                    fontSize = 20.sp,
+                    color = AppTheme.glowCyan,
+                )
+            }
+            Text(
+                text = "正在扫描房间…",
+                fontSize = 28.sp,
+                color = AppTheme.textPrimary,
+            )
+            Text(
+                text = "请缓慢环顾四周，让设备看清地面与家具",
+                fontSize = 18.sp,
+                color = AppTheme.textSecondary,
             )
         }
     }
@@ -179,29 +429,35 @@ private fun ReadyPanel(
     onStart: () -> Unit,
 ) {
     val themeColor = AppTheme.primaryFor(mode)
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    GlassPanel(
+        modifier = Modifier.width(420.dp),
+        glowColor = themeColor.copy(alpha = 0.3f),
     ) {
-        Text(
-            text = modeReadyLabel(mode, totalTargets),
-            fontSize = 26.sp,
-            color = Color.White,
-        )
-        Text(
-            text = "捏合右手或点击按钮开始",
-            fontSize = 18.sp,
-            color = Color.White.copy(alpha = 0.6f),
-        )
-        Button(
-            onClick = onStart,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = themeColor,
-                contentColor = Color.White,
-            ),
-            size = ButtonDefaults.Regular,
+        Column(
+            modifier = Modifier.padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(text = modeStartLabel(mode), fontSize = 24.sp)
+            Text(
+                text = modeReadyLabel(mode, totalTargets),
+                fontSize = 26.sp,
+                color = AppTheme.textPrimary,
+            )
+            Text(
+                text = "捏合右手或点击按钮开始",
+                fontSize = 18.sp,
+                color = AppTheme.textSecondary,
+            )
+            Button(
+                onClick = onStart,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = themeColor,
+                    contentColor = Color.White,
+                ),
+                size = ButtonDefaults.Regular,
+            ) {
+                Text(text = modeStartLabel(mode), fontSize = 24.sp)
+            }
         }
     }
 }
@@ -210,18 +466,36 @@ private fun ReadyPanel(
 private fun PlayingPanel(
     mode: AppMode,
     progress: Int,
+    combo: Int,
 ) {
     val themeColor = AppTheme.primaryFor(mode)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = modeProgressLabel(mode),
+            fontSize = 22.sp,
+            color = AppTheme.textSecondary,
+        )
         Text(
             text = "$progress%",
             fontSize = 72.sp,
             color = themeColor,
         )
-        Text(
-            text = modeProgressLabel(mode),
-            fontSize = 20.sp,
-            color = Color.White.copy(alpha = 0.7f),
+        Box(
+            modifier = Modifier
+                .width(320.dp)
+                .padding(top = 8.dp)
+                .drawBehind {
+                    drawRoundRect(
+                        color = AppTheme.textSecondary.copy(alpha = 0.15f),
+                        size = Size(size.width, 10.dp.toPx()),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx(), 5.dp.toPx()),
+                    )
+                    drawRoundRect(
+                        color = themeColor,
+                        size = Size(size.width * progress / 100f, 10.dp.toPx()),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx(), 5.dp.toPx()),
+                    )
+                },
         )
     }
 }
@@ -236,55 +510,61 @@ private fun FinishedPanel(
     val muscles by ProfileManager.currentSessionMuscles.collectAsState()
     val themeColor = AppTheme.primaryFor(gameState.mode)
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    GlassPanel(
+        modifier = Modifier.width(460.dp),
+        glowColor = themeColor.copy(alpha = 0.3f),
     ) {
-        Text(
-            text = "完成",
-            fontSize = 44.sp,
-            color = themeColor,
-        )
-        Text(
-            text = "${gameState.progressPercent}%  |  ${formatElapsed(gameState.elapsedSeconds)}",
-            fontSize = 28.sp,
-            color = Color.White,
-        )
-        if (gameState.mode != AppMode.Furniture) {
+        Column(
+            modifier = Modifier.padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text(
-                text = "${String.format("%.1f", calories)} kcal  |  +${gameState.xpGained} XP",
-                fontSize = 20.sp,
-                color = Color.White.copy(alpha = 0.8f),
+                text = "完成",
+                fontSize = 44.sp,
+                color = themeColor,
             )
-        }
-        if (muscles.isNotEmpty()) {
             Text(
-                text = muscles.joinToString(" / ") { it.displayName },
-                fontSize = 18.sp,
-                color = AppTheme.secondaryFor(gameState.mode),
+                text = "${gameState.progressPercent}%  |  ${formatElapsed(gameState.elapsedSeconds)}",
+                fontSize = 28.sp,
+                color = AppTheme.textPrimary,
             )
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
-                onClick = onReplay,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = themeColor,
-                    contentColor = Color.White,
-                ),
-                size = ButtonDefaults.Regular,
-            ) {
-                Text(text = "再玩一次", fontSize = 22.sp)
+            if (gameState.mode != AppMode.Furniture) {
+                Text(
+                    text = "${String.format("%.1f", calories)} kcal  |  +${gameState.xpGained} XP",
+                    fontSize = 20.sp,
+                    color = AppTheme.textSecondary,
+                )
             }
-            Button(
-                onClick = onBackToLobby,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White.copy(alpha = 0.12f),
-                    contentColor = Color.White,
-                ),
-                size = ButtonDefaults.Regular,
-            ) {
-                Text(text = "返回大厅", fontSize = 22.sp)
+            if (muscles.isNotEmpty()) {
+                Text(
+                    text = muscles.joinToString(" / ") { it.displayName },
+                    fontSize = 18.sp,
+                    color = AppTheme.secondaryFor(gameState.mode),
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    onClick = onReplay,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeColor,
+                        contentColor = Color.White,
+                    ),
+                    size = ButtonDefaults.Regular,
+                ) {
+                    Text(text = "再玩一次", fontSize = 22.sp)
+                }
+                Button(
+                    onClick = onBackToLobby,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppTheme.surfaceGlass,
+                        contentColor = Color.White,
+                    ),
+                    size = ButtonDefaults.Regular,
+                ) {
+                    Text(text = "返回大厅", fontSize = 22.sp)
+                }
             }
         }
     }
@@ -308,8 +588,24 @@ private fun HandGestureHint(gameState: com.roomhero.app.viewmodel.GameState) {
     }
 
     hint?.let {
-        Text(text = it, fontSize = 18.sp, color = Color.White.copy(alpha = 0.6f))
+        GlassPanel(
+            modifier = Modifier.padding(bottom = 80.dp),
+            glowColor = AppTheme.glowCyanDim,
+        ) {
+            Text(
+                text = it,
+                fontSize = 18.sp,
+                color = AppTheme.textSecondary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+            )
+        }
     }
+}
+
+private fun statusTitleFor(mode: AppMode): String = when (mode) {
+    AppMode.Clean -> "清洁模式"
+    AppMode.Organize -> "整理模式"
+    AppMode.Furniture -> "设计模式"
 }
 
 private fun modeReadyLabel(mode: AppMode, totalTargets: Int): String = when (mode) {
@@ -333,7 +629,7 @@ private fun modeProgressLabel(mode: AppMode): String = when (mode) {
 private fun modeShortLabel(mode: AppMode): String = when (mode) {
     AppMode.Clean -> "清洁"
     AppMode.Organize -> "整理"
-    AppMode.Furniture -> "摆家具"
+    AppMode.Furniture -> "设计"
 }
 
 private fun formatElapsed(seconds: Int): String {
@@ -358,21 +654,27 @@ private fun AchievementToast(newUnlocks: List<Achievement>) {
         enter = scaleIn(initialScale = 0.5f),
         exit = scaleOut(targetScale = 0.5f),
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(top = 12.dp),
+        GlassPanel(
+            modifier = Modifier.padding(top = 80.dp),
+            highlighted = true,
+            glowColor = AppTheme.organizePrimary,
         ) {
-            Text(
-                text = "新成就解锁",
-                fontSize = 26.sp,
-                color = AppTheme.organizePrimary,
-            )
-            newUnlocks.forEach { achievement ->
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            ) {
                 Text(
-                    text = "${achievement.title} - ${achievement.description}",
-                    fontSize = 18.sp,
-                    color = AppTheme.neutral,
+                    text = "新成就解锁",
+                    fontSize = 24.sp,
+                    color = AppTheme.organizePrimary,
                 )
+                newUnlocks.forEach { achievement ->
+                    Text(
+                        text = "${achievement.title} - ${achievement.description}",
+                        fontSize = 16.sp,
+                        color = AppTheme.textSecondary,
+                    )
+                }
             }
         }
     }

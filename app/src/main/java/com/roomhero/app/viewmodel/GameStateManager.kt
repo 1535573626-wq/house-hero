@@ -141,6 +141,15 @@ object GameStateManager {
     }
 
     /**
+     * 进入房间扫描阶段。
+     */
+    fun startScanning() {
+        _gameState.update { current ->
+            current.copy(phase = GamePhase.Scanning)
+        }
+    }
+
+    /**
      * 用户确认清洁配置后，从 Config 进入 Ready。
      */
     fun confirmCleaningConfig(totalTargets: Int) {

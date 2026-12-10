@@ -12,18 +12,36 @@ import androidx.compose.ui.graphics.Color
 import com.roomhero.app.viewmodel.AppMode
 
 /**
- * 应用级颜色 token。
+ * 统一设计系统颜色。
  *
- * 不修改 SpatialUI 系统 [PicoTheme]，只在内容层使用自定义语义颜色。
+ * 新版视觉：深空蓝灰底 + 青色发光描边 + 暖橙点缀。
+ * 三种模式仅在点缀色上区分，整体保持统一科幻 MR 风格。
  */
 object AppTheme {
-    val cleanPrimary = Color(0xFFFF8C42) // 暖橙
+    // 背景
+    val surfaceDeep = Color(0xFF0B1218)       // 最深层背景
+    val surfaceGlass = Color(0xCC162029)      // 毛玻璃面板（80% 不透明）
+    val surfaceGlassLight = Color(0xE61E2D38) // 稍亮玻璃
+
+    // 发光与描边
+    val glowCyan = Color(0xFF2EC4B6)
+    val glowCyanDim = Color(0x662EC4B6)
+    val accentOrange = Color(0xFFFF8C42)
+    val accentOrangeDim = Color(0x66FF8C42)
+
+    // 文字
+    val textPrimary = Color(0xFFFFFFFF)
+    val textSecondary = Color(0xB3FFFFFF)
+    val textMuted = Color(0x66FFFFFF)
+
+    // 模式点缀色（用于进度、工具卡、模式卡高亮）
+    val cleanPrimary = accentOrange
     val cleanSecondary = Color(0xFFFFB088)
 
-    val organizePrimary = Color(0xFF2EC4B6) // 青蓝
+    val organizePrimary = glowCyan
     val organizeSecondary = Color(0xFF7EDDD4)
 
-    val furniturePrimary = Color(0xFF59C36A) // 自然绿
+    val furniturePrimary = Color(0xFF59C36A)
     val furnitureSecondary = Color(0xFF9DE0A8)
 
     val neutral = Color(0xFFE0E0E0)
@@ -40,6 +58,8 @@ object AppTheme {
         AppMode.Organize -> organizeSecondary
         AppMode.Furniture -> furnitureSecondary
     }
+
+    fun glowFor(mode: AppMode): Color = primaryFor(mode).copy(alpha = 0.35f)
 }
 
 /**
