@@ -50,9 +50,7 @@ private data class LeafVariant(
 )
 
 private const val MUD_SIZE = 0.10f
-private const val WATER_RADIUS = 0.12f
-private const val MAGMA_SIZE = 0.09f
-private const val DUST_SIZE = 0.06f
+private const val CAT_HAIR_SIZE = 0.06f
 
 /**
  * 单个污渍记录。
@@ -119,12 +117,10 @@ object DirtManager {
     )
 
     private val stainBaseColors = mapOf(
-        StainType.DUST to Color4(0.72f, 0.70f, 0.65f, 0.75f),
+        StainType.CONFETTI to null,
         StainType.LEAVES to Color4(0.55f, 0.32f, 0.12f, 0.90f),
         StainType.MUD to Color4(0.32f, 0.22f, 0.15f, 0.92f),
-        StainType.WATER to Color4(0.25f, 0.45f, 0.70f, 0.55f),
-        StainType.MAGMA to Color4(1.00f, 0.22f, 0.04f, 0.95f),
-        StainType.CONFETTI to null,
+        StainType.CAT_HAIR to Color4(0.85f, 0.82f, 0.78f, 0.90f),
     )
 
     /** 缓存每种污渍类型的材质，避免重复创建。 */
@@ -150,12 +146,8 @@ object DirtManager {
             },
             mudSphere = MeshResource.createSphere(MUD_SIZE)
                 ?: MeshResource.createBox(Vector3(MUD_SIZE), 0f),
-            waterPlane = MeshResource.createPlane(WATER_RADIUS * 2f, WATER_RADIUS * 2f, 0f)
-                ?: MeshResource.createBox(Vector3(WATER_RADIUS * 2f, 0.004f, WATER_RADIUS * 2f), 0f),
-            magmaSphere = MeshResource.createSphere(MAGMA_SIZE)
-                ?: MeshResource.createBox(Vector3(MAGMA_SIZE), 0f),
-            dustPlane = MeshResource.createPlane(DUST_SIZE, DUST_SIZE, 0f)
-                ?: MeshResource.createBox(Vector3(DUST_SIZE, 0.004f, DUST_SIZE), 0f),
+            catHairSphere = MeshResource.createSphere(CAT_HAIR_SIZE)
+                ?: MeshResource.createBox(Vector3(CAT_HAIR_SIZE), 0f),
         )
     }
 
@@ -577,26 +569,12 @@ object DirtManager {
             nearMesh = meshes.mudSphere,
             farMesh = meshes.mudSphere,
         )
-        StainType.WATER -> MeshSpecs(
-            spacingX = WATER_RADIUS * 2.2f,
-            spacingZ = WATER_RADIUS * 2.2f,
-            heightOffset = 0.004f,
-            nearMesh = meshes.waterPlane,
-            farMesh = meshes.waterPlane,
-        )
-        StainType.MAGMA -> MeshSpecs(
-            spacingX = MAGMA_SIZE + 0.10f,
-            spacingZ = MAGMA_SIZE + 0.10f,
-            heightOffset = MAGMA_SIZE / 2f,
-            nearMesh = meshes.magmaSphere,
-            farMesh = meshes.magmaSphere,
-        )
-        StainType.DUST -> MeshSpecs(
-            spacingX = DUST_SIZE + 0.10f,
-            spacingZ = DUST_SIZE + 0.10f,
-            heightOffset = 0.005f,
-            nearMesh = meshes.dustPlane,
-            farMesh = meshes.dustPlane,
+        StainType.CAT_HAIR -> MeshSpecs(
+            spacingX = CAT_HAIR_SIZE + 0.10f,
+            spacingZ = CAT_HAIR_SIZE + 0.10f,
+            heightOffset = CAT_HAIR_SIZE / 2f,
+            nearMesh = meshes.catHairSphere,
+            farMesh = meshes.catHairSphere,
         )
     }
 
@@ -622,7 +600,7 @@ object DirtManager {
             Vector3(
                 baseX + jitterX,
                 baseZ + jitterZ,
-                if (stainType == StainType.WATER) 0.02f else 0.06f,
+                if (stainType == StainType.MUD) 0.02f else 0.06f,
             )
         } else {
             Vector3(baseX + jitterX, heightOffset, baseZ + jitterZ)
@@ -631,11 +609,9 @@ object DirtManager {
 
     private fun rotationFor(stainType: StainType, random: Random): Quat = when (stainType) {
         StainType.CONFETTI,
-        StainType.LEAVES,
-        StainType.DUST -> EulerAngles(0f, random.nextFloat() * 360f, 0f).toQuat()
+        StainType.LEAVES -> EulerAngles(0f, random.nextFloat() * 360f, 0f).toQuat()
         StainType.MUD,
-        StainType.MAGMA -> Quat.identity()
-        StainType.WATER -> Quat.identity()
+        StainType.CAT_HAIR -> Quat.identity()
     }
 
     private fun sparkleColorFor(entity: Entity): Color4 {
@@ -680,9 +656,7 @@ object DirtManager {
         val confettiBox: MeshResource,
         val leafVariants: List<LeafMeshes>,
         val mudSphere: MeshResource,
-        val waterPlane: MeshResource,
-        val magmaSphere: MeshResource,
-        val dustPlane: MeshResource,
+        val catHairSphere: MeshResource,
     )
 
     private data class LeafMeshes(

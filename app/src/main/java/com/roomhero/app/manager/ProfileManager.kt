@@ -246,11 +246,7 @@ object ProfileManager {
             AppMode.Organize -> setOf(MuscleGroup.ARMS, MuscleGroup.SHOULDERS, MuscleGroup.BACK, MuscleGroup.LEGS)
             AppMode.Furniture -> setOf(MuscleGroup.ARMS, MuscleGroup.BACK, MuscleGroup.LEGS, MuscleGroup.CORE)
         }
-        return if (stain == StainType.MAGMA) {
-            base + MuscleGroup.CORE
-        } else {
-            base
-        }
+        return base
     }
 
     private fun parseSession(obj: JSONObject): WorkoutSession = WorkoutSession(

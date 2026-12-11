@@ -47,10 +47,10 @@ enum class CleaningZone(
  */
 fun CleaningZone.defaultStain(): StainType = when (this) {
     CleaningZone.FLOOR -> StainType.CONFETTI
-    CleaningZone.SOFA -> StainType.DUST
-    CleaningZone.TABLE -> StainType.DUST
-    CleaningZone.GLASS -> StainType.WATER
-    CleaningZone.WALL -> StainType.DUST
+    CleaningZone.SOFA -> StainType.CAT_HAIR
+    CleaningZone.TABLE -> StainType.CAT_HAIR
+    CleaningZone.GLASS -> StainType.MUD
+    CleaningZone.WALL -> StainType.LEAVES
 }
 
 fun CleaningZone.defaultTool(): CleaningTool = when (this) {
@@ -83,12 +83,12 @@ enum class StainType(
     val caloriesPerUnit: Float,
     val calorieMultiplier: Float = 1f,
 ) {
-    DUST(
-        id = "dust",
-        label = "灰尘",
+    CONFETTI(
+        id = "confetti",
+        label = "彩带",
         requiredTool = CleaningTool.VACUUM,
-        caloriesPerUnit = 0.5f,
-        calorieMultiplier = 1.0f,
+        caloriesPerUnit = 0.7f,
+        calorieMultiplier = 1.05f,
     ),
     LEAVES(
         id = "leaves",
@@ -104,25 +104,11 @@ enum class StainType(
         caloriesPerUnit = 1.2f,
         calorieMultiplier = 1.3f,
     ),
-    WATER(
-        id = "water",
-        label = "水渍",
-        requiredTool = CleaningTool.MOP,
-        caloriesPerUnit = 0.6f,
-        calorieMultiplier = 1.0f,
-    ),
-    MAGMA(
-        id = "magma",
-        label = "岩浆",
-        requiredTool = CleaningTool.MOP,
-        caloriesPerUnit = 2.0f,
-        calorieMultiplier = 1.6f,
-    ),
-    CONFETTI(
-        id = "confetti",
-        label = "彩带",
+    CAT_HAIR(
+        id = "cat_hair",
+        label = "猫毛",
         requiredTool = CleaningTool.VACUUM,
-        caloriesPerUnit = 0.7f,
+        caloriesPerUnit = 0.6f,
         calorieMultiplier = 1.05f,
     );
 

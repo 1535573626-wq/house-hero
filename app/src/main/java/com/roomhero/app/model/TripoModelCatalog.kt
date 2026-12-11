@@ -24,11 +24,10 @@ enum class TripoModelCategory(
     CONTAINER_WARDROBE("container_wardrobe", "衣柜层板", "wardrobe shelf, low poly, game asset"),
 
     // 清洁模式：污渍
+    STAIN_CONFETTI("stain_confetti", "彩带", "colorful party confetti strips, low poly, game asset"),
     STAIN_LEAVES("stain_leaves", "落叶", "pile of autumn leaves, low poly, game asset"),
     STAIN_MUD("stain_mud", "泥巴", "mud blob, low poly, game asset"),
-    STAIN_WATER("stain_water", "水渍", "water puddle, low poly, transparent, game asset"),
-    STAIN_MAGMA("stain_magma", "岩浆", "magma patch, low poly, glowing, game asset"),
-    STAIN_DUST("stain_dust", "灰尘", "dust cloud, low poly, game asset"),
+    STAIN_CAT_HAIR("stain_cat_hair", "猫毛", "clump of cat hair, low poly, game asset"),
 
     // 清洁模式：工具光标
     TOOL_VACUUM("tool_vacuum", "吸尘器", "vacuum cleaner, low poly, game asset"),
@@ -46,12 +45,10 @@ enum class TripoModelCategory(
  * 根据污渍类型获取对应的 Tripo 模型分类。
  */
 fun StainType.toTripoCategory(): TripoModelCategory = when (this) {
-    StainType.DUST -> TripoModelCategory.STAIN_DUST
+    StainType.CONFETTI -> TripoModelCategory.STAIN_CONFETTI
     StainType.LEAVES -> TripoModelCategory.STAIN_LEAVES
     StainType.MUD -> TripoModelCategory.STAIN_MUD
-    StainType.WATER -> TripoModelCategory.STAIN_WATER
-    StainType.MAGMA -> TripoModelCategory.STAIN_MAGMA
-    StainType.CONFETTI -> TripoModelCategory.STAIN_LEAVES // 彩带暂无专用模型，复用落叶堆占位
+    StainType.CAT_HAIR -> TripoModelCategory.STAIN_CAT_HAIR
 }
 
 /**
