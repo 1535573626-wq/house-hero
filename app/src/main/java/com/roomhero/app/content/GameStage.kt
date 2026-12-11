@@ -32,6 +32,7 @@ import com.roomhero.app.manager.RewardManager
 import com.roomhero.app.manager.RoomBaselineManager
 import com.roomhero.app.manager.RoomScanManager
 import com.roomhero.app.manager.RoomSurfaceManager
+import com.roomhero.app.manager.StainAssetManager
 import com.roomhero.app.manager.VacuumManager
 import com.roomhero.app.manager.VacuumTrailManager
 import com.roomhero.app.viewmodel.AppMode
@@ -192,7 +193,15 @@ private fun CleanModeStage() {
             HandTrackingManager.start()
             VacuumManager.start(config.primaryTool)
             VacuumTrailManager.setTool(config.primaryTool)
-            DirtManager.spawnWithConfig(surface, config)
+
+            // 预加载本次需要的 Tripo 污渍模型；失败或超时时使用程序化 fallback
+            val stainTypes = config.tasks.map { it.stainType }.toSet()
+            val stainMeshes = if (stainTypes.isNotEmpty()) {
+                StainAssetManager.preload(stainTypes, timeoutMs = 12_000L)
+            } else {
+                emptyMap()
+            }
+            DirtManager.spawnWithConfig(surface, config, stainMeshes = stainMeshes)
             ProfileManager.startSession(
                 mode = AppMode.Clean,
                 tool = config.primaryTool,

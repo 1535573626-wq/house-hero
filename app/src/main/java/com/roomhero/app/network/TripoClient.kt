@@ -78,10 +78,21 @@ object TripoClient {
      * 4. 程序化 fallback
      */
     suspend fun generateCategory(category: TripoModelCategory): MeshResource? {
-        return generateInternal(category.prompt, assetName = "${category.id}.glb")
+        return generateInternal(category.prompt, assetName = "${category.id}.glb", allowFallback = true)
     }
 
-    private suspend fun generateInternal(prompt: String, assetName: String? = null): MeshResource? {
+    /**
+     * 尝试通过 Tripo API 实时生成模型；无 token、网络失败或生成失败时返回 null，不返回 fallback。
+     */
+    suspend fun tryGenerateCategory(category: TripoModelCategory): MeshResource? {
+        return generateInternal(category.prompt, assetName = "${category.id}.glb", allowFallback = false)
+    }
+
+    private suspend fun generateInternal(
+        prompt: String,
+        assetName: String? = null,
+        allowFallback: Boolean = true,
+    ): MeshResource? {
         val cacheKey = prompt
         cache[cacheKey]?.let { return it }
 
@@ -104,14 +115,14 @@ object TripoClient {
         // 3. 调用 Tripo API
         val token = apiToken
         if (token.isNullOrBlank()) {
-            return getOrCreateFallback()
+            return if (allowFallback) getOrCreateFallback() else null
         }
 
         return withContext(Dispatchers.IO) {
             try {
                 // 先快速探测端点可达性，避免在不可达网络下长时间阻塞并占用资源
                 if (!isTripoReachable()) {
-                    return@withContext getOrCreateFallback()
+                    return@withContext if (allowFallback) getOrCreateFallback() else null
                 }
                 val taskId = createTask(prompt, token)
                 val modelUrl = pollTask(taskId, token)
@@ -122,7 +133,7 @@ object TripoClient {
                 mesh
             } catch (e: Exception) {
                 e.printStackTrace()
-                getOrCreateFallback()
+                if (allowFallback) getOrCreateFallback() else null
             }
         }
     }

@@ -162,9 +162,14 @@ object DirtManager {
     /**
      * 根据 [config] 在检测到的真实表面上生成对应污渍。
      */
-    suspend fun spawnWithConfig(surface: FloorSurface, config: CleaningConfig, hmdPosition: Vector3 = Vector3(0f, 0f, 0f)) {
+    suspend fun spawnWithConfig(
+        surface: FloorSurface,
+        config: CleaningConfig,
+        hmdPosition: Vector3 = Vector3(0f, 0f, 0f),
+        stainMeshes: Map<StainType, MeshResource> = emptyMap(),
+    ) {
         if (config.isEmpty) {
-            spawnDirtGrid(surface, hmdPosition)
+            spawnDirtGrid(surface, hmdPosition, stainMeshes)
             return
         }
 
@@ -184,6 +189,7 @@ object DirtManager {
                     requestedCount = countPerSurface,
                     hmdPosition = hmdPosition,
                     startOffset = createdTotal,
+                    stainMeshes = stainMeshes,
                 )
                 createdTotal += created
             }
@@ -193,7 +199,11 @@ object DirtManager {
     /**
      * 在 [surface] 上生成派对彩带（无配置时的默认行为）。
      */
-    suspend fun spawnDirtGrid(surface: FloorSurface, hmdPosition: Vector3 = Vector3(0f, 0f, 0f)) {
+    suspend fun spawnDirtGrid(
+        surface: FloorSurface,
+        hmdPosition: Vector3 = Vector3(0f, 0f, 0f),
+        stainMeshes: Map<StainType, MeshResource> = emptyMap(),
+    ) {
         reset()
 
         val stainSurface = StainSurface(
@@ -223,6 +233,7 @@ object DirtManager {
             hmdPosition = hmdPosition,
             gridCountX = countX,
             gridCountZ = countZ,
+            stainMeshes = stainMeshes,
         )
     }
 
@@ -238,7 +249,9 @@ object DirtManager {
         startOffset: Int = 0,
         gridCountX: Int? = null,
         gridCountZ: Int? = null,
+        stainMeshes: Map<StainType, MeshResource> = emptyMap(),
     ): Int {
+        val tripomesh = stainMeshes[stainType]
         val parent = Entity().apply {
             components[TransformComponent::class.java]?.apply {
                 position = stainSurface.position
@@ -293,8 +306,8 @@ object DirtManager {
                     horizontalDistance(worldPos, hmdPosition)
                 }
 
-                // 落叶从 5 个变体中随机选择
-                val (leafMesh, leafMaterial) = if (stainType == StainType.LEAVES) {
+                // 优先使用 Tripo 生成的模型；落叶仍保留 5 个程序化变体作为 fallback
+                val (leafMesh, leafMaterial) = if (stainType == StainType.LEAVES && tripomesh == null) {
                     val variantIdx = random.nextInt(LEAF_VARIANTS.size)
                     val variantMeshes = meshes.leafVariants[variantIdx]
                     val variantMaterial = leafMaterials.getOrPut(variantIdx) {
@@ -309,7 +322,7 @@ object DirtManager {
                     null to null
                 }
 
-                val mesh = leafMesh ?: if (dist < LOD_DISTANCE) nearMesh else farMesh
+                val mesh = tripomesh ?: leafMesh ?: if (dist < LOD_DISTANCE) nearMesh else farMesh
                 val pieceMaterial = leafMaterial ?: material
 
                 val entity = Entity().apply {
