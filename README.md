@@ -1,5 +1,7 @@
 # House Hero — PICO Spatial 家务游戏化 MR 应用
 
+【PICO Space Program 参赛作品】
+
 > 赛道：**Spatial 空间应用创作 — Android Kotlin Compose**  
 > 仓库：https://github.com/1535573626-wq/house-hero
 
