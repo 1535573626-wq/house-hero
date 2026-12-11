@@ -12,7 +12,11 @@ val localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) {
     localPropertiesFile.inputStream().use { localProperties.load(it) }
 }
-val tripApiToken: String = localProperties.getProperty("TRIPO_API_TOKEN", "")
+val tripApiToken: String = localProperties.getProperty("TRIPO_API_TOKEN", "").ifBlank {
+    // 支持不把 key 贴进对话：把 token 写在 /tmp/tripo_token.txt，构建时会自动注入 BuildConfig
+    val tmpTokenFile = file("/tmp/tripo_token.txt")
+    if (tmpTokenFile.exists()) tmpTokenFile.readText().trim() else ""
+}
 val tripApiEndpoint: String = localProperties.getProperty("TRIPO_API_ENDPOINT", "https://openapi.tripo3d.ai/v3")
 
 android {
