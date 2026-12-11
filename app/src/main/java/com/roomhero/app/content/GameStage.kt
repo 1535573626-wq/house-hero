@@ -1,6 +1,5 @@
 package com.roomhero.app.content
 
-import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -10,7 +9,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -19,9 +17,9 @@ import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 import com.pico.spatial.ui.platform.containers.closeWindowContainer
 import com.pico.spatial.ui.platform.containers.openWindowContainer
 import com.roomhero.app.manager.AchievementManager
+import com.roomhero.app.manager.AppFlowController
 import com.roomhero.app.manager.ChallengeManager
 import com.roomhero.app.manager.DirtManager
-import com.roomhero.app.manager.WelcomeController
 import com.roomhero.app.manager.FeedbackManager
 import com.roomhero.app.manager.FurnitureAnchorManager
 import com.roomhero.app.manager.FurnitureManager
@@ -47,37 +45,56 @@ import kotlinx.coroutines.launch
 @Composable
 fun GameStage() {
     val sessionId by GameStateManager.sessionId.collectAsState()
-    val welcomeStage by WelcomeController.stage.collectAsState()
+    val flowStage by AppFlowController.stage.collectAsState()
     val gameState by GameStateManager.gameState.collectAsState()
     var hasPaused by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
-    val context = LocalContext.current
     val navigator = LocalSpatialNavigator.current
 
     // 模式切换时显示过渡画面（首次启动不触发）
     LaunchedEffect(sessionId) {
-        if (sessionId > 0 && welcomeStage == WelcomeController.Stage.Dismissed) {
-            context.openWindowContainer("Transition")
+        if (sessionId > 0 && flowStage == AppFlowController.Stage.Game) {
+            navigator.openWindowContainer("Transition")
         }
     }
 
-    // 根据 Welcome Space 状态打开不同窗口
-    // 首次进入模式时先进行房间扫描
-    LaunchedEffect(welcomeStage) {
-        when (welcomeStage) {
-            WelcomeController.Stage.Welcome -> {
+    // 根据全局流程阶段切换窗口与状态
+    LaunchedEffect(flowStage) {
+        when (flowStage) {
+            AppFlowController.Stage.CharacterSelect -> {
                 navigator.closeWindowContainer("HUD")
-                context.openWindowContainer("Welcome")
-            }
-            WelcomeController.Stage.Dismissed -> {
                 navigator.closeWindowContainer("Welcome")
-                context.openWindowContainer("HUD")
+                navigator.closeWindowContainer("ModeConfig")
+                navigator.openWindowContainer("CharacterSelect")
+            }
+            AppFlowController.Stage.RoomScan -> {
+                navigator.closeWindowContainer("CharacterSelect")
+                navigator.closeWindowContainer("Welcome")
+                navigator.openWindowContainer("HUD")
                 if (!RoomScanManager.hasScan()) {
-                    val savedTargets = GameStateManager.gameState.value.totalTargets
                     GameStateManager.startScanning()
                     RoomScanManager.scan()
-                    GameStateManager.setReady(savedTargets)
+                    GameStateManager.setReady(0)
+                    AppFlowController.onRoomScanFinished()
+                } else {
+                    AppFlowController.onRoomScanFinished()
                 }
+            }
+            AppFlowController.Stage.Lobby -> {
+                navigator.closeWindowContainer("CharacterSelect")
+                navigator.closeWindowContainer("HUD")
+                navigator.closeWindowContainer("ModeConfig")
+                navigator.openWindowContainer("Welcome")
+            }
+            AppFlowController.Stage.ModeConfig -> {
+                // ModeConfig 与 Lobby 共用 Welcome 窗口，由 WelcomeWindow 内部状态管理
+                navigator.closeWindowContainer("HUD")
+                navigator.openWindowContainer("Welcome")
+            }
+            AppFlowController.Stage.Game -> {
+                navigator.closeWindowContainer("Welcome")
+                navigator.closeWindowContainer("ModeConfig")
+                navigator.openWindowContainer("HUD")
             }
         }
     }
@@ -99,7 +116,7 @@ fun GameStage() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    if (welcomeStage == WelcomeController.Stage.Dismissed) {
+    if (flowStage == AppFlowController.Stage.Game) {
         if (gameState.phase == GamePhase.Scanning) {
             // 扫描阶段不启动具体模式舞台，扫描 UI 由 HUD 负责显示
             return

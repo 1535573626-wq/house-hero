@@ -9,8 +9,8 @@ import com.pico.spatial.ui.foundation.dsl.WindowContainer
 import com.pico.spatial.ui.foundation.dsl.WindowContainerSize
 
 import com.roomhero.app.content.GameStage
-import com.roomhero.app.manager.WelcomeController
 import com.roomhero.app.ui.AchievementWindow
+import com.roomhero.app.ui.CharacterSelectWindow
 import com.roomhero.app.ui.FurnitureLibraryWindow
 import com.roomhero.app.ui.GameHUDWindow
 import com.roomhero.app.ui.HelpWindow
@@ -37,6 +37,16 @@ fun mainApp(scope: SpatialAppScope) =
         ) {
             PicoTheme {
                 GameHUDWindow()
+            }
+        }
+
+        // 角色选择 / 创建窗口
+        WindowContainer(
+            id = "CharacterSelect",
+            defaultSize = WindowContainerSize(width = 880.dp, height = 600.dp),
+        ) {
+            PicoTheme {
+                CharacterSelectWindow()
             }
         }
 

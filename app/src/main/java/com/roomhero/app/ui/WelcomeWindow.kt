@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,16 +30,19 @@ import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.ButtonDefaults
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
+import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 import com.pico.spatial.ui.platform.containers.WindowContainerScope
 import com.pico.spatial.ui.platform.containers.openWindowContainer
+import com.roomhero.app.manager.AppFlowController
 import com.roomhero.app.manager.ChallengeManager
+import com.roomhero.app.manager.CharacterManager
 import com.roomhero.app.manager.CleaningTaskManager
 import com.roomhero.app.manager.MiniMapManager
 import com.roomhero.app.manager.ProfileManager
 import com.roomhero.app.manager.RoomBaselineManager
-import com.roomhero.app.manager.WelcomeController
 import com.roomhero.app.model.CleaningZone
 import com.roomhero.app.model.StainType
+import com.roomhero.app.ui.system.ConfirmDialog
 import com.roomhero.app.ui.system.GlassPanel
 import com.roomhero.app.ui.system.GlowButton
 import com.roomhero.app.ui.system.MiniMap
@@ -55,8 +61,12 @@ import java.util.concurrent.TimeUnit
 fun WindowContainerScope.WelcomeWindow() {
     val profile by ProfileManager.profile.collectAsState()
     val challenges by ChallengeManager.progress.collectAsState()
+    val activeCharacter by CharacterManager.activeCharacter.collectAsState()
     val context = LocalContext.current
+    val navigator = LocalSpatialNavigator.current
     val selectedMode = remember { mutableStateOf<AppMode?>(null) }
+    val showBackConfirm = remember { mutableStateOf(false) }
+    val showConfigBackConfirm = remember { mutableStateOf(false) }
     val todayProgress = remember(challenges) {
         val completed = challenges.count { it.isCompleted }
         if (challenges.isEmpty()) 0f else completed / challenges.size.toFloat()
@@ -69,59 +79,109 @@ fun WindowContainerScope.WelcomeWindow() {
                 .fillMaxSize()
                 .padding(24.dp),
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                StatusBar(title = "House Hero 家务英雄")
-
-                Box(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentAlignment = Alignment.Center,
+            Box(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    when (val mode = selectedMode.value) {
-                        null -> LobbyLayout(
-                            todayProgress = todayProgress,
-                            onSelectMode = { selectedMode.value = it },
+                    StatusBar(title = "House Hero 家务英雄")
+
+                    Box(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when (val mode = selectedMode.value) {
+                            null -> LobbyLayout(
+                                todayProgress = todayProgress,
+                                characterName = activeCharacter?.name ?: "",
+                                onSelectMode = { selectedMode.value = it },
+                            )
+                            AppMode.Clean -> CleanConfigPanel(
+                                onBack = { showConfigBackConfirm.value = true },
+                                onStart = { config, totalTargets ->
+                                    GameStateManager.prepareCleanMode(config, totalTargets)
+                                    AppFlowController.startGame()
+                                },
+                            )
+                            AppMode.Organize -> OrganizeConfigPanel(
+                                onBack = { showConfigBackConfirm.value = true },
+                                onStart = { totalTargets, baselineItemCount ->
+                                    GameStateManager.prepareOrganizeMode(totalTargets, baselineItemCount)
+                                    AppFlowController.startGame()
+                                },
+                            )
+                            AppMode.Furniture -> FurnitureConfigPanel(
+                                onBack = { showConfigBackConfirm.value = true },
+                                onStart = {
+                                    GameStateManager.prepareFurnitureMode()
+                                    AppFlowController.startGame()
+                                },
+                            )
+                        }
+                    }
+
+                    // 底部：左侧返回角色选择，右侧齿轮设置 + 个人主页
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GlowButton(
+                            text = "返回角色",
+                            onClick = { showBackConfirm.value = true },
+                            accentColor = AppTheme.textSecondary,
                         )
-                        AppMode.Clean -> CleanConfigPanel(
-                            onBack = { selectedMode.value = null },
-                            onStart = { config, totalTargets ->
-                                GameStateManager.prepareCleanMode(config, totalTargets)
-                                WelcomeController.selectMode(AppMode.Clean)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SettingsGearButton(
+                                onClick = { context.openWindowContainer("Settings") },
+                            )
+                            GlowButton(
+                                text = "个人主页",
+                                onClick = { context.openWindowContainer("Profile") },
+                                accentColor = AppTheme.accentOrange,
+                            )
+                        }
+                    }
+                }
+
+                // 返回角色选择确认弹窗
+                if (showBackConfirm.value) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ConfirmDialog(
+                            title = "返回角色选择？",
+                            message = "当前进度已保存，返回后可切换或新建角色。",
+                            confirmText = "返回",
+                            cancelText = "取消",
+                            onConfirm = {
+                                showBackConfirm.value = false
+                                navigator.closeWindowContainer("Settings")
+                                AppFlowController.backToCharacterSelect()
                             },
-                        )
-                        AppMode.Organize -> OrganizeConfigPanel(
-                            onBack = { selectedMode.value = null },
-                            onStart = { totalTargets, baselineItemCount ->
-                                GameStateManager.prepareOrganizeMode(totalTargets, baselineItemCount)
-                                WelcomeController.selectMode(AppMode.Organize)
-                            },
-                        )
-                        AppMode.Furniture -> FurnitureConfigPanel(
-                            onBack = { selectedMode.value = null },
-                            onStart = {
-                                GameStateManager.prepareFurnitureMode()
-                                WelcomeController.selectMode(AppMode.Furniture)
-                            },
+                            onCancel = { showBackConfirm.value = false },
                         )
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    GlowButton(
-                        text = "设置",
-                        onClick = { context.openWindowContainer("Settings") },
-                        accentColor = AppTheme.textSecondary,
-                    )
-                    GlowButton(
-                        text = "个人主页",
-                        onClick = { context.openWindowContainer("Profile") },
-                        accentColor = AppTheme.accentOrange,
-                    )
+                if (showConfigBackConfirm.value) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ConfirmDialog(
+                            title = "返回大厅？",
+                            message = "模式配置不会保存，确认返回大厅？",
+                            confirmText = "返回",
+                            cancelText = "取消",
+                            onConfirm = {
+                                showConfigBackConfirm.value = false
+                                selectedMode.value = null
+                            },
+                            onCancel = { showConfigBackConfirm.value = false },
+                        )
+                    }
                 }
             }
         }
@@ -129,8 +189,97 @@ fun WindowContainerScope.WelcomeWindow() {
 }
 
 @Composable
+private fun SettingsGearButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(56.dp)
+            .clip(CircleShape)
+            .drawBehind {
+                drawCircle(color = AppTheme.surfaceGlass.copy(alpha = 0.9f))
+                drawCircle(
+                    color = AppTheme.glowCyan.copy(alpha = 0.6f),
+                    style = Stroke(width = 2.dp.toPx()),
+                )
+            }
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        GearIcon(
+            color = AppTheme.glowCyan,
+            modifier = Modifier.size(28.dp),
+        )
+    }
+}
+
+/**
+ * 简单齿轮图标（6 齿）。
+ */
+@Composable
+private fun GearIcon(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)
+        val outerRadius = size.minDimension * 0.45f
+        val innerRadius = size.minDimension * 0.28f
+        val holeRadius = size.minDimension * 0.10f
+        val teeth = 6
+
+        for (i in 0 until teeth * 2) {
+            val angle = Math.toRadians(i * 360.0 / (teeth * 2))
+            val radius = if (i % 2 == 0) outerRadius else innerRadius
+            val x = center.x + kotlin.math.cos(angle).toFloat() * radius
+            val y = center.y + kotlin.math.sin(angle).toFloat() * radius
+            if (i == 0) {
+                // nothing
+            }
+        }
+
+        // 外圈
+        drawCircle(
+            color = color,
+            radius = outerRadius,
+            style = Stroke(width = 4.dp.toPx()),
+            center = center,
+        )
+        // 内圈
+        drawCircle(
+            color = color,
+            radius = innerRadius,
+            style = Stroke(width = 3.dp.toPx()),
+            center = center,
+        )
+        // 中心孔
+        drawCircle(
+            color = color,
+            radius = holeRadius,
+            center = center,
+        )
+        // 6 条辐条
+        for (i in 0 until teeth) {
+            val angle = Math.toRadians(i * 360.0 / teeth)
+            val startX = center.x + kotlin.math.cos(angle).toFloat() * innerRadius
+            val startY = center.y + kotlin.math.sin(angle).toFloat() * innerRadius
+            val endX = center.x + kotlin.math.cos(angle).toFloat() * outerRadius
+            val endY = center.y + kotlin.math.sin(angle).toFloat() * outerRadius
+            drawLine(
+                color = color,
+                start = androidx.compose.ui.geometry.Offset(startX, startY),
+                end = androidx.compose.ui.geometry.Offset(endX, endY),
+                strokeWidth = 3.dp.toPx(),
+            )
+        }
+    }
+}
+
+@Composable
 private fun LobbyLayout(
     todayProgress: Float,
+    characterName: String,
     onSelectMode: (AppMode) -> Unit,
 ) {
     val mapData by MiniMapManager.data.collectAsState()

@@ -4,7 +4,9 @@ import android.app.Application
 import com.pico.spatial.ui.foundation.dsl.launch
 import com.roomhero.app.mainApp
 import com.roomhero.app.manager.AchievementManager
+import com.roomhero.app.manager.AppFlowController
 import com.roomhero.app.manager.ChallengeManager
+import com.roomhero.app.manager.CharacterManager
 import com.roomhero.app.manager.FeedbackManager
 import com.roomhero.app.manager.FurnitureAnchorManager
 import com.roomhero.app.manager.ProfileManager
@@ -23,9 +25,11 @@ class SpatialApplication : Application() {
         ProfileManager.init(this)
         RoomBaselineManager.init(this)
         RoomScanManager.init(this)
+        CharacterManager.init(this)
         AchievementManager.init(this)
         AchievementManager.onAppOpened()
         ChallengeManager.init(this)
+        AppFlowController.onAppStart()
         launch(::mainApp)
     }
 }

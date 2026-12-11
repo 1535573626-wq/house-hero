@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 import com.pico.spatial.core.math.Vector3
 import com.roomhero.app.manager.Achievement
 import com.roomhero.app.manager.AchievementManager
+import com.roomhero.app.manager.AppFlowController
 import com.roomhero.app.manager.DirtManager
 import com.roomhero.app.manager.FurnitureManager
 import com.roomhero.app.manager.HandTrackingManager
@@ -57,7 +58,6 @@ import com.roomhero.app.manager.ProfileManager
 import com.roomhero.app.manager.RoomScanManager
 import com.roomhero.app.manager.SettingsManager
 import com.roomhero.app.manager.VacuumManager
-import com.roomhero.app.manager.WelcomeController
 import com.roomhero.app.ui.system.GlassPanel
 import com.roomhero.app.ui.system.GlowButton
 import com.roomhero.app.ui.system.MapTarget
@@ -149,7 +149,7 @@ fun WindowContainerScope.GameHUDWindow() {
                     val backToLobby: () -> Unit = {
                         scope.launch {
                             navigator.closeWindowContainer("HUD")
-                            WelcomeController.reset()
+                            AppFlowController.returnToLobbyFromGame()
                         }
                         Unit
                     }
