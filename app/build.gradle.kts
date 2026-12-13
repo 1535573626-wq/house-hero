@@ -78,6 +78,16 @@ android {
         compose = true
         buildConfig = true
     }
+    packagingOptions {
+        resources {
+            // 生成请求归档与系统文件不参与运行时，避免打进 APK
+            excludes += setOf(
+                "assets/tripo/*.zip",
+                "assets/tripo/.DS_Store",
+                "assets/.DS_Store",
+            )
+        }
+    }
 }
 
 dependencies {

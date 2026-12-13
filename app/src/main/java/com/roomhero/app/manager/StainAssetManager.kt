@@ -1,5 +1,6 @@
 package com.roomhero.app.manager
 
+import android.util.Log
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.roomhero.app.model.StainType
 import com.roomhero.app.model.toTripoCategory
@@ -44,6 +45,7 @@ object StainAssetManager {
             .map { type ->
                 async {
                     val meshes = loadVariantsFromAssets(type)
+                    Log.i("StainAssets", "preload ${type.name}: ${meshes.size}/${type.variantAssetNames().size} variants loaded")
                     if (meshes.isNotEmpty()) {
                         synchronized(cache) { cache[type] = meshes }
                         synchronized(results) { results[type] = meshes }

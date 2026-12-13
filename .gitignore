@@ -9,6 +9,9 @@ local.properties
 *.log
 .DS_Store
 
+# Tripo 生成请求归档（不参与运行时）
+app/src/main/assets/tripo/*.zip
+
 # Android Studio generated files and folders
 captures/
 .externalNativeBuild/

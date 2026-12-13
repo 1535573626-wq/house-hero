@@ -1,8 +1,11 @@
 package com.roomhero.app.network
 
 import android.content.Context
+import android.util.Log
 import android.content.res.AssetManager
+import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.LoadType
+import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.math.Vector3
@@ -167,9 +170,16 @@ object TripoClient {
                     parentFile?.mkdirs()
                     writeBytes(bytes)
                 }
-                MeshResource.load(tempFile.absolutePath, LoadType.FROM_STORAGE)
+                val direct = try {
+                    MeshResource.load(tempFile.absolutePath, LoadType.FROM_STORAGE)
+                } catch (e: Exception) {
+                    Log.d("TripoAsset", "MeshResource.load failed for $assetName: ${e.message}, trying Entity.load")
+                    null
+                }
+                direct ?: Entity.load(tempFile).components[ModelComponent::class.java]?.mesh
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("TripoAsset", "load $assetName failed: ${e.message}", e)
             null
         }
     }
