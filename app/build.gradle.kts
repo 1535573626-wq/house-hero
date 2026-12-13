@@ -41,19 +41,26 @@ android {
 
     signingConfigs {
         create("release") {
-            // 使用 debug keystore 生成可安装的 release APK
-            // 正式提交前替换为正式签名
-            storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            // CI 注入正式 keystore 路径；未注入时该配置不会被 release 使用
+            val keystorePath = System.getenv("RELEASE_KEYSTORE")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD").orEmpty()
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS").orEmpty()
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD").orEmpty()
+            }
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            // 无正式 keystore 时复用 AGP 自动生成的 debug 签名，避免 CI 上 signReleaseApk 失败
+            signingConfig = if (System.getenv("RELEASE_KEYSTORE").isNullOrBlank()) {
+                signingConfigs.getByName("debug")
+            } else {
+                signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

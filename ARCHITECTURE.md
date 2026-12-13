@@ -154,9 +154,9 @@ GLB 下载完成 → ModelComponent 替换占位模型
 
 PICO Spatial SDK 的 `SpatialView` 和 `WindowContainer` 生命周期与 Android ViewModel 不完全一致。单例 Manager 能跨窗口/舞台稳定共享状态，且代码更简单。
 
-### 4.2 为什么 `compileSdk=35` 但 targetSdk=35？
+### 4.2 为什么 `compileSdk=35` 且 targetSdk=35？
 
-项目使用 Android SDK Platform 37 编译环境，但 AGP 8.13.2 对 SDK 37 有警告，已通过 `android.suppressUnsupportedCompileSdk=37.0` 绕过，不影响运行。
+两者保持一致，并与 AGP 8.13.2 官方支持的平台版本匹配，避免额外的兼容性警告。
 
 ### 4.3 为什么家具模式用 Kinematic 而不是纯物理？
 

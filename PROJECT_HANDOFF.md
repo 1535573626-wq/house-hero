@@ -80,9 +80,8 @@ pico-cli app launch com.roomhero.app
    - SpatialML 真实物体识别效果需在真机上确认。
    - Tripo API 在当前开发环境无法直连 `openapi.tripo3d.ai`，需在真机或可访问该域名的网络下验证。
 
-2. **Android SDK Platform 37 警告**
-   - AGP 8.13.2 对 SDK 37 支持未测试，已通过 `android.suppressUnsupportedCompileSdk=37.0` 绕过。
-   - 不影响 Emulator 运行，后续可考虑升级 AGP。
+2. **Android SDK 平台版本**
+   - 已统一为 `compileSdk=35` / `targetSdk=35`，与 AGP 8.13.2 匹配；多余的 `android.suppressUnsupportedCompileSdk=37.0` 已移除。
 
 3. **Emulator 性能**
    - Emulator 不是真实硬件，FPS 和渲染压力不能代表真机。

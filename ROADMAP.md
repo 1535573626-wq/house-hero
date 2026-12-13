@@ -76,7 +76,7 @@
 
 - [ ] **无真机** → 手部追踪、真实 mesh 识别、Tripo 真实 API、真机性能都只能在 Emulator 上有限验证。
 - [x] **Hand Tracking 权限在 Emulator 未生效** → 已确认是 Emulator 系统限制，真机 manifest 权限已声明。
-- [x] **Android SDK Platform 37 警告** → 已通过 `android.suppressUnsupportedCompileSdk=37.0` 绕过。
+- [x] **Android SDK 平台版本统一** → `compileSdk/targetSdk=35`，移除多余的 `android.suppressUnsupportedCompileSdk`。
 - [x] **Tripo API 尚未真实调用** → v3 接口已接，程序化奖励兜底，不阻塞 Emulator 演示。
 - [ ] **正式签名** → 当前 Release 使用 debug keystore。
 - [ ] **SpatialPack metadata 警告** → SDK manifest 合并提示，不影响运行。
