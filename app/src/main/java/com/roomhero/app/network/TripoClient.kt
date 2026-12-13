@@ -32,9 +32,9 @@ import org.json.JSONObject
  */
 object TripoClient {
 
-    // Tripo v2 已于 2026-10-31 下线，默认使用 v3 全球端点。
-    // 可在 local.properties 里加 TRIPO_API_ENDPOINT 覆盖，例如 https://openapi.tripo3d.com/v3
-    private var baseUrl: String = "https://openapi.tripo3d.ai/v3"
+    // Tripo v2 已于 2026-10-31 下线，默认使用 v3 中国端点（当前 key 为中国区）。
+    // 可在 local.properties 里加 TRIPO_API_ENDPOINT 覆盖，例如 https://openapi.tripo3d.ai/v3
+    private var baseUrl: String = "https://openapi.tripo3d.com/v3"
     private const val POLL_INTERVAL_MS = 3000L
     private const val MAX_POLL_SECONDS = 180L
 
@@ -155,7 +155,10 @@ object TripoClient {
         }
     }
 
-    private fun loadAssetModel(assetName: String): MeshResource? {
+    /**
+     * 加载 assets/tripo/[assetName] 中的预置 GLB 模型。
+     */
+    fun loadAssetModel(assetName: String): MeshResource? {
         val context = appContext ?: return null
         return try {
             context.assets.open("tripo/$assetName").use { input ->

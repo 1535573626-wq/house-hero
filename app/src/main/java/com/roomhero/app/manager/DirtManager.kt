@@ -158,7 +158,7 @@ object DirtManager {
         surface: FloorSurface,
         config: CleaningConfig,
         hmdPosition: Vector3 = Vector3(0f, 0f, 0f),
-        stainMeshes: Map<StainType, MeshResource> = emptyMap(),
+        stainMeshes: Map<StainType, List<MeshResource>> = emptyMap(),
     ) {
         if (config.isEmpty) {
             spawnDirtGrid(surface, hmdPosition, stainMeshes)
@@ -194,7 +194,7 @@ object DirtManager {
     suspend fun spawnDirtGrid(
         surface: FloorSurface,
         hmdPosition: Vector3 = Vector3(0f, 0f, 0f),
-        stainMeshes: Map<StainType, MeshResource> = emptyMap(),
+        stainMeshes: Map<StainType, List<MeshResource>> = emptyMap(),
     ) {
         reset()
 
@@ -241,9 +241,9 @@ object DirtManager {
         startOffset: Int = 0,
         gridCountX: Int? = null,
         gridCountZ: Int? = null,
-        stainMeshes: Map<StainType, MeshResource> = emptyMap(),
+        stainMeshes: Map<StainType, List<MeshResource>> = emptyMap(),
     ): Int {
-        val tripomesh = stainMeshes[stainType]
+        val tripomeshes = stainMeshes[stainType]
         val parent = Entity().apply {
             components[TransformComponent::class.java]?.apply {
                 position = stainSurface.position
@@ -298,7 +298,8 @@ object DirtManager {
                     horizontalDistance(worldPos, hmdPosition)
                 }
 
-                // 优先使用 Tripo 生成的模型；落叶仍保留 5 个程序化变体作为 fallback
+                // 优先使用 Tripo 预生成模型的随机形态；落叶仍保留 5 个程序化变体作为 fallback
+                val tripomesh = if (!tripomeshes.isNullOrEmpty()) tripomeshes.random(random) else null
                 val (leafMesh, leafMaterial) = if (stainType == StainType.LEAVES && tripomesh == null) {
                     val variantIdx = random.nextInt(LEAF_VARIANTS.size)
                     val variantMeshes = meshes.leafVariants[variantIdx]

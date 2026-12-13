@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """
-批量预生成 House Hero 污渍模型并放入 APK assets。
+批量预生成 House Hero 污渍模型（4 种污渍 × 4 个形态）并放入 APK assets。
 
 用法：
     python3 scripts/generate_tripo_assets.py
 
 环境：
     TRIPO_API_TOKEN   - Tripo API Key（也可以写在 /tmp/tripo_token.txt）
-    TRIPO_REGION      - ov（海外，默认）或 cn（国内）
+    TRIPO_REGION      - ov（海外）或 cn（国内，默认）
 
 说明：
-    1. 在当前机器能访问 Tripo API 时运行（海外 token 需要能连 openapi.tripo3d.ai）。
-    2. 生成 4 个污渍 GLB：彩带、落叶、泥巴、猫毛。
-    3. 输出到 app/src/main/assets/tripo/，文件名与 TripoModelCatalog 中 category.id 对应。
-    4. 下次构建 APK 时这些模型会作为预置资源自动加载，无需运行时联网。
+    1. 在当前机器能访问 Tripo API 时运行。
+    2. 生成 16 个污渍 GLB 到 app/src/main/assets/tripo/。
+    3. 文件名与 StainType.variantAssetNames() 对应。
+    4. 下次构建 APK 时这些模型会作为预置资源自动加载，游戏中随机散落不同形态。
 """
 
 import json
@@ -33,14 +33,29 @@ REGION_ENDPOINTS = {
 }
 
 MODELS = [
-    ("stain_confetti", "colorful party confetti strips, low poly, game asset"),
-    ("stain_leaves", "pile of autumn leaves, low poly, game asset"),
-    ("stain_mud", "mud blob, low poly, game asset"),
-    ("stain_cat_hair", "clump of cat hair, low poly, game asset"),
+    ("stain_confetti_v1", "colorful party confetti strips, low poly, game asset"),
+    ("stain_confetti_v2", "crumpled paper confetti pieces, low poly, game asset"),
+    ("stain_confetti_v3", "spiral streamers on the floor, low poly, game asset"),
+    ("stain_confetti_v4", "star shaped confetti scattered, low poly, game asset"),
+
+    ("stain_leaves_v1", "pile of autumn maple leaves, low poly, game asset"),
+    ("stain_leaves_v2", "dry oak fallen leaves, low poly, game asset"),
+    ("stain_leaves_v3", "yellow ginkgo fallen leaves, low poly, game asset"),
+    ("stain_leaves_v4", "brown mixed fallen leaves, low poly, game asset"),
+
+    ("stain_mud_v1", "mud blob, low poly, game asset"),
+    ("stain_mud_v2", "muddy footprint shape, low poly, game asset"),
+    ("stain_mud_v3", "splattered mud pile, low poly, game asset"),
+    ("stain_mud_v4", "dried cracked mud patch, low poly, game asset"),
+
+    ("stain_cat_hair_v1", "clump of white cat hair, low poly, game asset"),
+    ("stain_cat_hair_v2", "gray cat fur ball, low poly, game asset"),
+    ("stain_cat_hair_v3", "orange cat hair tuft, low poly, game asset"),
+    ("stain_cat_hair_v4", "black cat hair cluster, low poly, game asset"),
 ]
 
 POLL_INTERVAL = 4
-MAX_POLL_SECONDS = 180
+MAX_POLL_SECONDS = 240
 
 
 def get_token():
@@ -55,7 +70,7 @@ def get_token():
 
 
 def get_region():
-    return os.environ.get("TRIPO_REGION", "ov")
+    return os.environ.get("TRIPO_REGION", "cn")
 
 
 def api_request(url, token, method="GET", data=None):
@@ -120,20 +135,28 @@ def main():
 
     print(f"使用 endpoint: {base_url}, region: {region}")
     print(f"输出目录: {ASSETS_DIR}")
+    print(f"预计生成 {len(MODELS)} 个模型，请保持网络畅通...\n")
 
+    success = 0
+    failed = 0
     for asset_name, prompt in MODELS:
-        print(f"\n生成 {asset_name}: {prompt}")
+        print(f"[{success+failed+1}/{len(MODELS)}] 生成 {asset_name}")
         try:
             task_id = create_task(base_url, token, prompt)
             print(f"  任务ID: {task_id}")
             model_url = poll_task(base_url, token, task_id)
             dest = ASSETS_DIR / f"{asset_name}.glb"
             download(model_url, dest)
-            print(f"  已保存: {dest} ({dest.stat().st_size} bytes)")
+            size = dest.stat().st_size
+            print(f"  已保存: {dest.name} ({size:,} bytes)")
+            success += 1
         except Exception as e:
             print(f"  失败: {e}")
+            failed += 1
 
-    print("\n完成。如果所有文件都已生成，请重新构建 APK。")
+    print(f"\n完成：成功 {success}，失败 {failed}。")
+    if success > 0:
+        print("请重新构建 APK 以打包新生成的模型。")
 
 
 if __name__ == "__main__":

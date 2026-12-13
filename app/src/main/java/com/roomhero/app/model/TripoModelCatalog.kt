@@ -42,13 +42,44 @@ enum class TripoModelCategory(
 }
 
 /**
- * 根据污渍类型获取对应的 Tripo 模型分类。
+ * 根据污渍类型获取对应的 Tripo 模型分类（运行时 fallback 用）。
  */
 fun StainType.toTripoCategory(): TripoModelCategory = when (this) {
     StainType.CONFETTI -> TripoModelCategory.STAIN_CONFETTI
     StainType.LEAVES -> TripoModelCategory.STAIN_LEAVES
     StainType.MUD -> TripoModelCategory.STAIN_MUD
     StainType.CAT_HAIR -> TripoModelCategory.STAIN_CAT_HAIR
+}
+
+/**
+ * 每个污渍类型对应的 4 个预置资源文件名。
+ * 生成脚本会产出这些 GLB，游戏加载后随机散落不同形态。
+ */
+fun StainType.variantAssetNames(): List<String> = when (this) {
+    StainType.CONFETTI -> listOf(
+        "stain_confetti_v1.glb",
+        "stain_confetti_v2.glb",
+        "stain_confetti_v3.glb",
+        "stain_confetti_v4.glb",
+    )
+    StainType.LEAVES -> listOf(
+        "stain_leaves_v1.glb",
+        "stain_leaves_v2.glb",
+        "stain_leaves_v3.glb",
+        "stain_leaves_v4.glb",
+    )
+    StainType.MUD -> listOf(
+        "stain_mud_v1.glb",
+        "stain_mud_v2.glb",
+        "stain_mud_v3.glb",
+        "stain_mud_v4.glb",
+    )
+    StainType.CAT_HAIR -> listOf(
+        "stain_cat_hair_v1.glb",
+        "stain_cat_hair_v2.glb",
+        "stain_cat_hair_v3.glb",
+        "stain_cat_hair_v4.glb",
+    )
 }
 
 /**

@@ -3,8 +3,10 @@ package com.roomhero.app.manager
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.roomhero.app.model.StainType
 import com.roomhero.app.model.toTripoCategory
+import com.roomhero.app.model.variantAssetNames
 import com.roomhero.app.network.TripoClient
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.random.Random
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -13,48 +15,59 @@ import kotlinx.coroutines.withTimeout
 /**
  * 污渍 3D 模型预加载管理器。
  *
- * 在进入清洁模式前，根据用户选中的污渍类型并发调用 Tripo API 生成对应模型。
- * 生成成功的模型会按污渍类型复用，失败或无网络时返回 null，游戏侧使用程序化 fallback。
+ * 策略：
+ * 1. 优先加载 assets/tripo/ 中预置的 4 个形态变体 GLB
+ * 2. 如果本地没有预置资源，则尝试用 Tripo API 实时生成 1 个 fallback 模型
+ * 3. 如果 API 也失败，返回空列表，游戏侧使用程序化 fallback
+ *
+ * 加载完成后，DirtManager 会在每个污渍位置随机挑选一个形态。
  */
 object StainAssetManager {
 
-    private val cache = mutableMapOf<StainType, MeshResource>()
+    private val cache = mutableMapOf<StainType, List<MeshResource>>()
 
     /**
-     * 为 [types] 中的每种污渍类型预加载一个 Tripo 模型。
+     * 预加载 [types] 中每种污渍的可用模型列表。
      *
      * @param types 需要去重的污渍类型集合
-     * @param timeoutMs 单个模型最大等待时间，默认 20 秒
-     * @return 生成成功的类型 -> 模型映射
+     * @param timeoutMs 单个 Tripo fallback 最大等待时间，默认 20 秒
+     * @return 每种污渍 -> 可用模型列表（可能为空）
      */
     suspend fun preload(
         types: Set<StainType>,
         timeoutMs: Long = 20_000L,
-    ): Map<StainType, MeshResource> = coroutineScope {
-        val results = mutableMapOf<StainType, MeshResource>()
+    ): Map<StainType, List<MeshResource>> = coroutineScope {
+        val results = mutableMapOf<StainType, List<MeshResource>>()
 
         types
             .filter { it !in cache }
             .map { type ->
                 async {
-                    try {
-                        val category = type.toTripoCategory()
-                        withTimeout(timeoutMs) {
-                            TripoClient.tryGenerateCategory(category)
-                        }?.let { mesh ->
-                            synchronized(cache) { cache[type] = mesh }
-                            synchronized(results) { results[type] = mesh }
+                    val meshes = loadVariantsFromAssets(type)
+                    if (meshes.isNotEmpty()) {
+                        synchronized(cache) { cache[type] = meshes }
+                        synchronized(results) { results[type] = meshes }
+                    } else {
+                        // 没有预置资源时，尝试实时生成一个 fallback
+                        try {
+                            val category = type.toTripoCategory()
+                            withTimeout(timeoutMs) {
+                                TripoClient.tryGenerateCategory(category)
+                            }?.let { mesh ->
+                                synchronized(cache) { cache[type] = listOf(mesh) }
+                                synchronized(results) { results[type] = listOf(mesh) }
+                            }
+                        } catch (_: CancellationException) {
+                            // 超时或被取消，静默 fallback
+                        } catch (e: Exception) {
+                            e.printStackTrace()
                         }
-                    } catch (_: CancellationException) {
-                        // 用户取消或超时，静默使用 fallback
-                    } catch (e: Exception) {
-                        e.printStackTrace()
                     }
                 }
             }
             .awaitAll()
 
-        // 把缓存中已有的也合并进结果
+        // 合并缓存中已有的
         synchronized(cache) {
             types.forEach { type ->
                 cache[type]?.let { results[type] = it }
@@ -63,7 +76,19 @@ object StainAssetManager {
         results
     }
 
-    fun get(type: StainType): MeshResource? = synchronized(cache) { cache[type] }
+    /**
+     * 随机挑选一个该污渍类型的模型；没有则返回 null。
+     */
+    fun randomMesh(type: StainType, random: Random = Random.Default): MeshResource? {
+        val list = synchronized(cache) { cache[type] } ?: return null
+        return if (list.isNotEmpty()) list.random(random) else null
+    }
+
+    private fun loadVariantsFromAssets(type: StainType): List<MeshResource> {
+        return type.variantAssetNames().mapNotNull { assetName ->
+            TripoClient.loadAssetModel(assetName)
+        }
+    }
 
     fun clear() = synchronized(cache) { cache.clear() }
 }
