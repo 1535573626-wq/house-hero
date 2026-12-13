@@ -1,5 +1,6 @@
 package com.roomhero.app.manager
 
+import androidx.compose.ui.geometry.Offset
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.TransformComponent
@@ -15,7 +16,10 @@ import com.roomhero.app.model.CleaningConfig
 import com.roomhero.app.model.CleaningTool
 import com.roomhero.app.model.CleaningZone
 import com.roomhero.app.model.StainType
+import kotlin.math.abs
 import kotlin.random.Random
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.yield
 
 private const val MAX_STAIN_PIECES = 120
@@ -64,6 +68,7 @@ private data class StainPiece(
     val entity: Entity,
     val worldPos: Vector3,
     val gridKey: Pair<Int, Int>,
+    val stainType: StainType,
     val zone: CleaningZone = CleaningZone.FLOOR,
     val use3dDistance: Boolean = false,
 )
@@ -189,7 +194,10 @@ object DirtManager {
     }
 
     /**
-     * 在 [surface] 上生成派对彩带（无配置时的默认行为）。
+     * 在 [surface] 上随机散落彩带（无配置时的默认行为）。
+     *
+     * 数量按面积估算（每处约 0.06 平方米），再做上限裁剪；
+     * 位置由随机散布算法决定，不再是规则网格。
      */
     suspend fun spawnDirtGrid(
         surface: FloorSurface,
@@ -205,32 +213,25 @@ object DirtManager {
             zone = CleaningZone.FLOOR,
         )
 
-        val width = surface.bounds.x
-        val depth = surface.bounds.y
-        var countX = ((width - CONFETTI_SPACING) / (CONFETTI_WIDTH + CONFETTI_SPACING)).toInt().coerceAtLeast(1)
-        var countZ = ((depth - CONFETTI_SPACING) / (CONFETTI_DEPTH + CONFETTI_SPACING)).toInt().coerceAtLeast(1)
-        val requestedCount = countX * countZ
-        val cap = maxStainPieces()
-        if (requestedCount > cap) {
-            val ratio = kotlin.math.sqrt(cap.toFloat() / requestedCount)
-            countX = (countX * ratio).toInt().coerceAtLeast(1)
-            countZ = (countZ * ratio).toInt().coerceAtLeast(1)
-        }
+        val area = (surface.bounds.x * surface.bounds.y).coerceAtLeast(1f)
+        val estimated = (area / 0.06f).toInt().coerceAtLeast(6)
+        val requestedCount = estimated.coerceAtMost(maxStainPieces())
 
         spawnStainsOnSurface(
             stainSurface = stainSurface,
             stainType = StainType.CONFETTI,
             material = materialFor(StainType.CONFETTI),
-            requestedCount = countX * countZ,
+            requestedCount = requestedCount,
             hmdPosition = hmdPosition,
-            gridCountX = countX,
-            gridCountZ = countZ,
             stainMeshes = stainMeshes,
         )
     }
 
     /**
      * 在指定表面上生成 [stainType] 污渍。
+     *
+     * 散布策略：随机簇心 + 拒绝采样（泊松式），避免出现规则网格；
+     * 同时随机旋转与随机缩放，让真实污渍看起来更自然。
      */
     private suspend fun spawnStainsOnSurface(
         stainSurface: StainSurface,
@@ -239,8 +240,6 @@ object DirtManager {
         requestedCount: Int,
         hmdPosition: Vector3,
         startOffset: Int = 0,
-        gridCountX: Int? = null,
-        gridCountZ: Int? = null,
         stainMeshes: Map<StainType, List<MeshResource>> = emptyMap(),
     ): Int {
         val tripomeshes = stainMeshes[stainType]
@@ -256,93 +255,177 @@ object DirtManager {
         val parentPos = stainSurface.position
         val parentRot = stainSurface.rotation
 
-        val (countX, countZ) = if (gridCountX != null && gridCountZ != null) {
-            gridCountX to gridCountZ
-        } else {
-            val area = stainSurface.bounds.x * stainSurface.bounds.y
-            val density = requestedCount / area.coerceAtLeast(0.1f)
-            val cx = kotlin.math.max(1, kotlin.math.sqrt(requestedCount.toFloat()).toInt())
-            val cz = kotlin.math.max(1, requestedCount / cx)
-            cx to cz
-        }
-
         val (spacingX, spacingZ, heightOffset, nearMesh, farMesh) = meshSpecsFor(stainType)
-        val offsetX = (countX - 1) * spacingX / 2f
-        val offsetZ = (countZ - 1) * spacingZ / 2f
-
         val random = Random.Default
+
+        // 随机散布位置（局部坐标）
+        val minSpacing = maxOf(spacingX, spacingZ) * 0.8f
+        val localPositions = scatterLocalPositions(
+            stainSurface = stainSurface,
+            stainType = stainType,
+            count = requestedCount,
+            minSpacing = minSpacing,
+            random = random,
+        )
+
         var createdCount = 0
         val totalCapacityLeft = maxStainPieces() - stainPieces.size
-        val limit = requestedCount.coerceAtMost(totalCapacityLeft)
+        val limit = localPositions.size.coerceAtMost(totalCapacityLeft)
 
-        for (x in 0 until countX) {
-            for (z in 0 until countZ) {
-                if (createdCount >= limit) break
+        for (localPos in localPositions) {
+            if (createdCount >= limit) break
 
-                val localPos = localPositionFor(
-                    stainType = stainType,
-                    x = x,
-                    z = z,
-                    offsetX = offsetX,
-                    offsetZ = offsetZ,
-                    spacingX = spacingX,
-                    spacingZ = spacingZ,
-                    heightOffset = heightOffset,
-                    isVertical = stainSurface.isVertical,
-                    random = random,
-                )
-                val worldPos = parentPos + parentRot.rotateVector(localPos)
-                val dist = if (stainSurface.isVertical) {
-                    distance3d(worldPos, hmdPosition)
-                } else {
-                    horizontalDistance(worldPos, hmdPosition)
-                }
-
-                // 优先使用 Tripo 预生成模型的随机形态；落叶仍保留 5 个程序化变体作为 fallback
-                val tripomesh = if (!tripomeshes.isNullOrEmpty()) tripomeshes.random(random) else null
-                val (leafMesh, leafMaterial) = if (stainType == StainType.LEAVES && tripomesh == null) {
-                    val variantIdx = random.nextInt(LEAF_VARIANTS.size)
-                    val variantMeshes = meshes.leafVariants[variantIdx]
-                    val variantMaterial = leafMaterials.getOrPut(variantIdx) {
-                        PhysicallyBasedMaterial.create().apply {
-                            setBaseColor(LEAF_VARIANTS[variantIdx].color)
-                            setOpacity(LEAF_VARIANTS[variantIdx].color.alpha)
-                        }
-                    }
-                    val m = if (dist < LOD_DISTANCE) variantMeshes.plane else variantMeshes.box
-                    m to variantMaterial
-                } else {
-                    null to null
-                }
-
-                val mesh = tripomesh ?: leafMesh ?: if (dist < LOD_DISTANCE) nearMesh else farMesh
-                val pieceMaterial = leafMaterial ?: material
-
-                val entity = Entity().apply {
-                    components.set(ModelComponent(mesh, pieceMaterial))
-                }
-                entity.components[TransformComponent::class.java]?.apply {
-                    position = localPos
-                    quaternion = rotationFor(stainType, random)
-                }
-                parent.addChild(entity)
-
-                val gridKey = worldPosToGridKey(worldPos)
-                val piece = StainPiece(
-                    entity = entity,
-                    worldPos = worldPos,
-                    gridKey = gridKey,
-                    zone = stainSurface.zone,
-                    use3dDistance = stainSurface.isVertical,
-                )
-                stainPieces.add(piece)
-                stainGrid.getOrPut(gridKey) { mutableListOf() }.add(piece)
-
-                createdCount++
-                if ((startOffset + createdCount) % 20 == 0) yield()
+            val worldPos = parentPos + parentRot.rotateVector(localPos)
+            val dist = if (stainSurface.isVertical) {
+                distance3d(worldPos, hmdPosition)
+            } else {
+                horizontalDistance(worldPos, hmdPosition)
             }
+
+            // 优先使用 Tripo 预生成模型的随机形态；落叶仍保留 5 个程序化变体作为 fallback
+            val tripomesh = if (!tripomeshes.isNullOrEmpty()) tripomeshes.random(random) else null
+            val (leafMesh, leafMaterial) = if (stainType == StainType.LEAVES && tripomesh == null) {
+                val variantIdx = random.nextInt(LEAF_VARIANTS.size)
+                val variantMeshes = meshes.leafVariants[variantIdx]
+                val variantMaterial = leafMaterials.getOrPut(variantIdx) {
+                    PhysicallyBasedMaterial.create().apply {
+                        setBaseColor(LEAF_VARIANTS[variantIdx].color)
+                        setOpacity(LEAF_VARIANTS[variantIdx].color.alpha)
+                    }
+                }
+                val m = if (dist < LOD_DISTANCE) variantMeshes.plane else variantMeshes.box
+                m to variantMaterial
+            } else {
+                null to null
+            }
+
+            val mesh = tripomesh ?: leafMesh ?: if (dist < LOD_DISTANCE) nearMesh else farMesh
+            val pieceMaterial = leafMaterial ?: material
+
+            // 随机大小，避免每个污渍完全一致
+            val scale = 0.85f + random.nextFloat() * 0.35f
+
+            val entity = Entity().apply {
+                components.set(ModelComponent(mesh, pieceMaterial))
+            }
+            entity.components[TransformComponent::class.java]?.apply {
+                position = localPos
+                quaternion = rotationFor(stainType, random)
+                scaleVector = Vector3(scale, scale, scale)
+            }
+            parent.addChild(entity)
+
+            val gridKey = worldPosToGridKey(worldPos)
+            val piece = StainPiece(
+                entity = entity,
+                worldPos = worldPos,
+                gridKey = gridKey,
+                stainType = stainType,
+                zone = stainSurface.zone,
+                use3dDistance = stainSurface.isVertical,
+            )
+            stainPieces.add(piece)
+            stainGrid.getOrPut(gridKey) { mutableListOf() }.add(piece)
+
+            createdCount++
+            if ((startOffset + createdCount) % 20 == 0) yield()
         }
         return createdCount
+    }
+
+    /**
+     * 在表面上生成随机散布的位置（局部坐标）。
+     *
+     * 1. 随机挑选若干"簇心"，模拟真实的成片污渍区域
+     * 2. 每个污渍围绕簇心做随机偏移
+     * 3. 用最小间距做拒绝采样，避免堆在一起；家具占位内的点会被跳过
+     */
+    private fun scatterLocalPositions(
+        stainSurface: StainSurface,
+        stainType: StainType,
+        count: Int,
+        minSpacing: Float,
+        random: Random,
+    ): List<Vector3> {
+        if (count <= 0) return emptyList()
+
+        val halfW = stainSurface.bounds.x / 2f
+        val halfD = stainSurface.bounds.y / 2f
+        val margin = minSpacing * 0.5f
+
+        // 簇心：数量随污渍数增长，但保持稀疏
+        val clusterCount = (count / 7).coerceIn(2, 8)
+        val clusters = (0 until clusterCount).map {
+            Offset(
+                random.nextFloat() * (halfW * 1.6f - margin) - (halfW * 0.8f - margin),
+                random.nextFloat() * (halfD * 1.6f - margin) - (halfD * 0.8f - margin),
+            )
+        }
+
+        val accepted = mutableListOf<Pair<Float, Float>>()
+        val result = mutableListOf<Vector3>()
+
+        repeat(count) {
+            var chosen: Pair<Float, Float>? = null
+            repeat(12) {
+                if (chosen != null) return@repeat
+                val center = clusters[random.nextInt(clusters.size)]
+                val angle = random.nextFloat() * 2f * Math.PI.toFloat()
+                val radius = minSpacing * (0.4f + random.nextFloat() * 2.2f)
+                val px = (center.x + kotlin.math.cos(angle) * radius)
+                    .coerceIn(-halfW + margin, halfW - margin)
+                val pz = (center.y + kotlin.math.sin(angle) * radius)
+                    .coerceIn(-halfD + margin, halfD - margin)
+
+                val tooClose = accepted.any { other ->
+                    val dx = other.first - px
+                    val dz = other.second - pz
+                    dx * dx + dz * dz < minSpacing * minSpacing
+                }
+                if (!tooClose) {
+                    chosen = px to pz
+                }
+            }
+            val point = chosen ?: return@repeat
+            accepted.add(point)
+
+            // 家具内部不放污渍
+            val world = stainSurface.position + stainSurface.rotation.rotateVector(
+                Vector3(point.first, 0f, point.second),
+            )
+            if (isInsideFurniture(world)) return@repeat
+
+            val height = when {
+                stainSurface.isVertical -> 0f
+                stainType == StainType.MUD -> MUD_SIZE / 2f
+                stainType == StainType.CAT_HAIR -> CAT_HAIR_SIZE / 2f
+                else -> 0.008f
+            }
+            val local = if (stainSurface.isVertical) {
+                Vector3(point.first, point.second, if (stainType == StainType.MUD) 0.02f else 0.06f)
+            } else {
+                Vector3(point.first, height, point.second)
+            }
+            result.add(local)
+        }
+        return result
+    }
+
+    /**
+     * 判断世界坐标是否落在家具网格内部。
+     */
+    private fun isInsideFurniture(worldPos: Vector3): Boolean {
+        return RoomSurfaceManager.getAllFurnitureMeshes().any { anchor ->
+            val size = anchor.boundingBoxSize
+            if (size.x <= 0.05f || size.z <= 0.05f) return@any false
+            val center = anchor.transform.position
+            val halfX = size.x / 2f
+            val halfZ = size.z / 2f
+            val dx = worldPos.x - center.x
+            val dz = worldPos.z - center.z
+            abs(dx) < halfX && abs(dz) < halfZ && worldPos.y > center.y - 0.2f &&
+                worldPos.y < center.y + size.y + 0.2f
+        }
     }
 
     /**
@@ -394,6 +477,98 @@ object DirtManager {
     /** 剩余污渍的世界坐标，用于小地图投影。 */
     fun remainingPositions(): List<Vector3> = stainPieces.map { it.worldPos }
 
+    /**
+     * 最近污渍的指引信息。
+     *
+     * @param position 目标污渍的世界坐标
+     * @param stainType 目标污渍类型
+     * @param distance 与光标的距离（米）
+     */
+    data class StainGuide(
+        val position: Vector3,
+        val stainType: StainType,
+        val distance: Float,
+    )
+
+    private val _guide = MutableStateFlow<StainGuide?>(null)
+
+    /** 当前指引目标（离光标最近的未清洁污渍）。 */
+    val guide: StateFlow<StainGuide?> = _guide
+
+    /** 指引标记（地面发光圆环 + 悬浮信标）。 */
+    private var guideMarker: Entity? = null
+
+    /**
+     * 找到离光标最近的未清洁污渍。
+     */
+    fun nearestStain(cursor: Vector3): StainGuide? {
+        var best: StainGuide? = null
+        var bestDistance = Float.MAX_VALUE
+        stainPieces.forEach { piece ->
+            val distance = distance3d(piece.worldPos, cursor)
+            if (distance < bestDistance) {
+                bestDistance = distance
+                best = StainGuide(piece.worldPos, piece.stainType, distance)
+            }
+        }
+        return best
+    }
+
+    /**
+     * 更新指引标记，让用户明确知道应该对准哪里清洁。
+     *
+     * @param cursor 当前工具光标位置
+     * @return 当前指引目标
+     */
+    fun updateGuide(cursor: Vector3): StainGuide? {
+        val target = nearestStain(cursor)
+        _guide.value = target
+        val marker = guideMarker
+        if (target == null) {
+            marker?.components[TransformComponent::class.java]?.scaleVector = Vector3(0f, 0f, 0f)
+            return null
+        }
+        val active = marker ?: createGuideMarker()
+        active.components[TransformComponent::class.java]?.apply {
+            position = target.position + Vector3(0f, 0.012f, 0f)
+            quaternion = Quat.identity()
+            scaleVector = Vector3(1f, 1f, 1f)
+        }
+        return target
+    }
+
+    /**
+     * 创建指引标记实体（发光圆环 + 信标球）。
+     */
+    private fun createGuideMarker(): Entity {
+        val material = PhysicallyBasedMaterial.create().apply {
+            setBaseColor(Color4(1.0f, 0.72f, 0.15f, 0.95f))
+            setOpacity(0.95f)
+        }
+        val ringMesh = MeshResource.createTorus(0.13f, 0.014f)
+        val beaconMesh = MeshResource.createSphere(0.022f)
+
+        val ring = Entity().apply {
+            if (ringMesh != null) {
+                components.set(ModelComponent(ringMesh, material))
+            }
+        }
+        val beacon = Entity().apply {
+            if (beaconMesh != null) {
+                components.set(ModelComponent(beaconMesh, material))
+            }
+            components[TransformComponent::class.java]?.position = Vector3(0f, 0.14f, 0f)
+        }
+        val marker = Entity().apply {
+            addChild(ring)
+            addChild(beacon)
+            components[TransformComponent::class.java]?.scaleVector = Vector3(0f, 0f, 0f)
+        }
+        root.addChild(marker)
+        guideMarker = marker
+        return marker
+    }
+
     /** 当前清洁连击数。 */
     fun currentCombo(): Int = comboCount
 
@@ -441,6 +616,8 @@ object DirtManager {
         stainGrid.clear()
         surfaceParents.forEach { it.destroy() }
         surfaceParents.clear()
+        _guide.value = null
+        guideMarker?.components[TransformComponent::class.java]?.scaleVector = Vector3(0f, 0f, 0f)
         resetCombo()
     }
 
@@ -579,40 +756,18 @@ object DirtManager {
         )
     }
 
-    private fun localPositionFor(
-        stainType: StainType,
-        x: Int,
-        z: Int,
-        offsetX: Float,
-        offsetZ: Float,
-        spacingX: Float,
-        spacingZ: Float,
-        heightOffset: Float,
-        isVertical: Boolean,
-        random: Random,
-    ): Vector3 {
-        val baseX = x * spacingX - offsetX
-        val baseZ = z * spacingZ - offsetZ
-        val jitterX = (random.nextFloat() - 0.5f) * spacingX * 0.3f
-        val jitterZ = (random.nextFloat() - 0.5f) * spacingZ * 0.3f
-
-        return if (isVertical) {
-            // 垂直表面：Y 作为上下，Z 作为深度偏移
-            Vector3(
-                baseX + jitterX,
-                baseZ + jitterZ,
-                if (stainType == StainType.MUD) 0.02f else 0.06f,
-            )
-        } else {
-            Vector3(baseX + jitterX, heightOffset, baseZ + jitterZ)
-        }
-    }
-
+    /**
+     * 污渍朝向：全部随机，避免每个污渍角度一致。
+     */
     private fun rotationFor(stainType: StainType, random: Random): Quat = when (stainType) {
         StainType.CONFETTI,
         StainType.LEAVES -> EulerAngles(0f, random.nextFloat() * 360f, 0f).toQuat()
         StainType.MUD,
-        StainType.CAT_HAIR -> Quat.identity()
+        StainType.CAT_HAIR -> EulerAngles(
+            (random.nextFloat() - 0.5f) * 18f,
+            random.nextFloat() * 360f,
+            (random.nextFloat() - 0.5f) * 18f,
+        ).toQuat()
     }
 
     private fun sparkleColorFor(entity: Entity): Color4 {

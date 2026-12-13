@@ -17,17 +17,27 @@ private const val KEY_ACTIVE_CHARACTER = "active_character_id"
  * 玩家角色。
  *
  * 借鉴任天堂健身环：进入应用先选角色，每个角色有自己的等级、经验、累计锻炼数据。
+ * 同时记录年龄、性别与体重，用于热量估算与健身档案展示。
  */
 data class GameCharacter(
     val id: String,
     val name: String,
     val avatarIndex: Int,
     val createdAt: Long,
+    val age: Int = 25,
+    val gender: String = GENDER_UNSPECIFIED,
+    val weightKg: Float = DEFAULT_WEIGHT_KG,
     val level: Int = 1,
     val totalXp: Int = 0,
     val totalCalories: Float = 0f,
     val totalSeconds: Int = 0,
 )
+
+/** 未指定的性别。 */
+const val GENDER_UNSPECIFIED = "未设置"
+
+/** 默认体重（千克）。 */
+const val DEFAULT_WEIGHT_KG = 60f
 
 /**
  * 角色管理器。
@@ -56,17 +66,28 @@ object CharacterManager {
     /**
      * 创建新角色并设为当前角色。
      */
-    fun createCharacter(name: String, avatarIndex: Int): GameCharacter {
+    fun createCharacter(
+        name: String,
+        avatarIndex: Int,
+        age: Int = 25,
+        gender: String = GENDER_UNSPECIFIED,
+        weightKg: Float = DEFAULT_WEIGHT_KG,
+    ): GameCharacter {
         val character = GameCharacter(
             id = UUID.randomUUID().toString(),
             name = name,
             avatarIndex = avatarIndex,
             createdAt = System.currentTimeMillis(),
+            age = age.coerceIn(5, 120),
+            gender = gender,
+            weightKg = weightKg.coerceIn(20f, 250f),
         )
         val current = _characters.value.toMutableList()
         current.add(character)
         saveCharacters(current)
         setActiveCharacter(character.id)
+        // 体重同步到健身档案，用于热量估算
+        ProfileManager.setBodyWeightKg(character.weightKg)
         return character
     }
 
@@ -145,6 +166,9 @@ object CharacterManager {
         name = obj.getString("name"),
         avatarIndex = obj.getInt("avatarIndex"),
         createdAt = obj.getLong("createdAt"),
+        age = obj.optInt("age", 25),
+        gender = obj.optString("gender", GENDER_UNSPECIFIED),
+        weightKg = obj.optDouble("weightKg", DEFAULT_WEIGHT_KG.toDouble()).toFloat(),
         level = obj.optInt("level", 1),
         totalXp = obj.optInt("totalXp", 0),
         totalCalories = obj.optDouble("totalCalories", 0.0).toFloat(),
@@ -156,6 +180,9 @@ object CharacterManager {
         put("name", name)
         put("avatarIndex", avatarIndex)
         put("createdAt", createdAt)
+        put("age", age)
+        put("gender", gender)
+        put("weightKg", weightKg.toDouble())
         put("level", level)
         put("totalXp", totalXp)
         put("totalCalories", totalCalories.toDouble())

@@ -1,5 +1,7 @@
 package com.roomhero.app.content
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -9,6 +11,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -32,12 +35,16 @@ import com.roomhero.app.manager.RewardManager
 import com.roomhero.app.manager.RoomBaselineManager
 import com.roomhero.app.manager.RoomScanManager
 import com.roomhero.app.manager.RoomSurfaceManager
+import com.roomhero.app.manager.ScanEffectManager
+import com.roomhero.app.manager.SpatialPermissionManager
 import com.roomhero.app.manager.StainAssetManager
 import com.roomhero.app.manager.VacuumManager
 import com.roomhero.app.manager.VacuumTrailManager
 import com.roomhero.app.viewmodel.AppMode
 import com.roomhero.app.viewmodel.GamePhase
 import com.roomhero.app.viewmodel.GameStateManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -51,6 +58,16 @@ fun GameStage() {
     var hasPaused by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val navigator = LocalSpatialNavigator.current
+    val context = LocalContext.current
+
+    // 空间数据权限：未授权时平面检测/空间网格不会返回任何锚点
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        SpatialPermissionManager.logResult(SpatialPermissionManager.SPATIAL_DATA, granted)
+        // 无论授权与否都继续扫描：被拒绝时以虚拟地面兜底，保证流程可完成
+        startRoomScan()
+    }
 
     // 模式切换时显示过渡画面（首次启动不触发）
     LaunchedEffect(sessionId) {
@@ -74,9 +91,13 @@ fun GameStage() {
                 navigator.openWindowContainer("HUD")
                 if (!RoomScanManager.hasScan()) {
                     GameStateManager.startScanning()
-                    RoomScanManager.scan()
-                    GameStateManager.setReady(0)
-                    AppFlowController.onRoomScanFinished()
+                    // 平面检测/空间网格依赖运行时权限 SPATIAL_DATA：
+                    // 未授权时系统不会下发任何环境锚点，必须先取得授权再扫描。
+                    if (SpatialPermissionManager.needsSpatialData(context)) {
+                        permissionLauncher.launch(SpatialPermissionManager.SPATIAL_DATA)
+                    } else {
+                        startRoomScan()
+                    }
                 } else {
                     AppFlowController.onRoomScanFinished()
                 }
@@ -117,15 +138,48 @@ fun GameStage() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    if (gameState.phase == GamePhase.Scanning) {
+        // 扫描阶段：渲染 3D 扫描特效（扩散光环 + 扫描射线 + 真实扫描点）
+        ScanningStage()
+        return
+    }
     if (flowStage == AppFlowController.Stage.Game) {
-        if (gameState.phase == GamePhase.Scanning) {
-            // 扫描阶段不启动具体模式舞台，扫描 UI 由 HUD 负责显示
-            return
-        }
         key(sessionId) {
             MainStageContent()
         }
     }
+}
+
+/**
+ * 执行房间扫描，并在结束后回到大厅。
+ *
+ * 扫描为挂起流程，需在协程中调用；这里统一封装，避免重复的协程管理代码。
+ */
+private fun startRoomScan() {
+    GameStateManager.startScanning()
+    CoroutineScope(Dispatchers.Main).launch {
+        RoomScanManager.scan()
+        GameStateManager.setReady(0)
+        AppFlowController.onRoomScanFinished()
+    }
+}
+
+/**
+ * 扫描阶段的空间舞台：地面扫描光环、旋转扫描射线与真实扫描点。
+ */
+@Composable
+private fun ScanningStage() {
+    SpatialView(
+        update = { _, _ ->
+            ScanEffectManager.update(AnimationDt)
+            PerformanceManager.onFrame()
+        },
+        initial = { content, _ ->
+            content.addEntity(ScanEffectManager.root)
+            val surface = RoomSurfaceManager.awaitFloor(timeoutMillis = 5000L)
+            ScanEffectManager.start(surface.position, surface.floorY)
+        },
+    )
 }
 
 @Composable
@@ -228,7 +282,10 @@ private fun CleanModeStage() {
 
                             VacuumTrailManager.spawn(vacuumPos)
 
-                            val cleaned = DirtManager.cleanAt(vacuumPos, radius = 0.25f)
+                            // 更新清洁指引：把最近的污渍标记出来，告诉用户对准哪里
+                            DirtManager.updateGuide(vacuumPos)
+
+                            val cleaned = DirtManager.cleanAt(vacuumPos, radius = 0.32f)
                             if (cleaned > 0) {
                                 val combo = DirtManager.currentCombo()
                                 val scorePerStain = 10 + (combo - 1) * 3

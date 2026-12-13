@@ -167,6 +167,8 @@ fun WindowContainerScope.GameHUDWindow() {
                         GamePhase.Playing -> PlayingPanel(
                             mode = gameState.mode,
                             progress = gameState.progressPercent,
+                            completed = gameState.completedTargets,
+                            total = gameState.totalTargets,
                             combo = combo,
                             onBackToLobby = backToLobby,
                         )
@@ -195,6 +197,15 @@ fun WindowContainerScope.GameHUDWindow() {
                 ComboBadge(
                     combo = combo,
                     modifier = Modifier.align(Alignment.CenterStart),
+                )
+            }
+
+            // 清洁指引：明确告诉用户最近的污渍在哪里、该往哪个方向清洁
+            if (gameState.mode == AppMode.Clean && gameState.phase == GamePhase.Playing) {
+                GuideCard(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 8.dp, bottom = 36.dp),
                 )
             }
 
@@ -243,6 +254,7 @@ private fun RightInfoColumn(
     ) {
         MiniMap(
             roomOutline = mapData.outline,
+            scanPoints = mapData.scanPoints,
             targets = mapData.targets,
             headingDegrees = mapData.heading,
             glowColor = themeColor,
@@ -414,18 +426,22 @@ private fun ToolCard(toolName: String, modifier: Modifier = Modifier) {
 private fun ScanningPanel(
     onBackToLobby: () -> Unit,
 ) {
+    val scanProgress by RoomScanManager.scanProgress.collectAsState()
+    val scanStats by RoomScanManager.scanStats.collectAsState()
+    val percent = (scanProgress * 100).toInt().coerceIn(0, 100)
+
     GlassPanel(
-        modifier = Modifier.width(420.dp),
+        modifier = Modifier.width(460.dp),
         glowColor = AppTheme.glowCyan,
     ) {
         Column(
             modifier = Modifier.padding(40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(120.dp)
+                    .size(150.dp)
                     .drawBehind {
                         drawCircle(
                             color = AppTheme.glowCyan.copy(alpha = 0.15f),
@@ -435,7 +451,7 @@ private fun ScanningPanel(
                         drawArc(
                             color = AppTheme.glowCyan,
                             startAngle = -90f,
-                            sweepAngle = 270f,
+                            sweepAngle = 360f * (scanProgress.coerceIn(0f, 1f)),
                             useCenter = false,
                             style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round),
                             size = Size(size.width, size.height),
@@ -444,8 +460,8 @@ private fun ScanningPanel(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "扫描中",
-                    fontSize = 20.sp,
+                    text = "$percent%",
+                    fontSize = 34.sp,
                     color = AppTheme.glowCyan,
                 )
             }
@@ -459,6 +475,18 @@ private fun ScanningPanel(
                 fontSize = 18.sp,
                 color = AppTheme.textSecondary,
             )
+            Text(
+                text = "地面平面 ${scanStats.planeCount} · 空间网格 ${scanStats.meshCount} · 采样点 ${scanStats.pointCount}",
+                fontSize = 16.sp,
+                color = AppTheme.textMuted,
+            )
+            if (scanStats.usingFallback) {
+                Text(
+                    text = "尚未识别到真实地面，先按虚拟地面演示",
+                    fontSize = 16.sp,
+                    color = AppTheme.warning,
+                )
+            }
             GlowButton(
                 text = "返回大厅",
                 onClick = onBackToLobby,
@@ -518,6 +546,8 @@ private fun ReadyPanel(
 private fun PlayingPanel(
     mode: AppMode,
     progress: Int,
+    completed: Int,
+    total: Int,
     combo: Int,
     onBackToLobby: () -> Unit,
 ) {
@@ -547,6 +577,13 @@ private fun PlayingPanel(
                 fontSize = 72.sp,
                 color = themeColor,
             )
+            if (mode != AppMode.Furniture) {
+                Text(
+                    text = "已清洁 $completed / $total 处",
+                    fontSize = 20.sp,
+                    color = AppTheme.textSecondary,
+                )
+            }
             Box(
                 modifier = Modifier
                     .width(320.dp)
@@ -572,6 +609,61 @@ private fun PlayingPanel(
             accentColor = AppTheme.textSecondary,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
         )
+    }
+}
+
+/**
+ * 清洁指引卡片。
+ *
+ * 显示离工具光标最近的污渍类型、距离与方向，告诉用户"对准哪里"。
+ */
+@Composable
+private fun GuideCard(modifier: Modifier = Modifier) {
+    val guide by DirtManager.guide.collectAsState()
+    val target = guide ?: return
+
+    val cursor = VacuumManager.currentPosition
+    val forward = VacuumManager.viewForward
+    val relX = target.position.x - cursor.x
+    val relZ = target.position.z - cursor.z
+    val dot = relX * forward.x + relZ * forward.z
+    val cross = forward.x * relZ - forward.z * relX
+    val front = if (dot >= 0f) "前方" else "后方"
+    val side = when {
+        cross > 0.35f -> "右"
+        cross < -0.35f -> "左"
+        else -> ""
+    }
+
+    GlassPanel(
+        modifier = modifier.width(300.dp),
+        glowColor = AppTheme.accentOrange.copy(alpha = 0.6f),
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "清洁指引",
+                fontSize = 18.sp,
+                color = AppTheme.accentOrange,
+            )
+            Text(
+                text = "最近污渍：${target.stainType.label}",
+                fontSize = 22.sp,
+                color = AppTheme.textPrimary,
+            )
+            Text(
+                text = "距离 ${String.format("%.1f", target.distance)} m · $front$side",
+                fontSize = 18.sp,
+                color = AppTheme.textSecondary,
+            )
+            Text(
+                text = "移动视线对准地面高亮圆环即可清洁",
+                fontSize = 15.sp,
+                color = AppTheme.textMuted,
+            )
+        }
     }
 }
 

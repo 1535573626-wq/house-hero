@@ -19,13 +19,14 @@ import com.roomhero.app.ui.AppTheme
 /**
  * 圆形房间小地图。
  *
- * 显示房间轮廓、当前朝向（三角形）以及目标点。
+ * 显示真实扫描出的房间点云与轮廓、当前朝向（三角形）以及目标点。
  * 数据由 [MiniMapManager] 提供；无扫描数据时显示占位网格。
  */
 @Composable
 fun MiniMap(
     modifier: Modifier = Modifier,
     roomOutline: List<Offset> = emptyList(),
+    scanPoints: List<Offset> = emptyList(),
     targets: List<MapTarget> = emptyList(),
     headingDegrees: Float = 0f,
     glowColor: Color = AppTheme.glowCyan,
@@ -52,6 +53,20 @@ fun MiniMap(
             val center = Offset(size.width / 2, size.height / 2)
             val scale = size.minDimension * 0.35f
 
+            // 真实扫描点云
+            if (scanPoints.isNotEmpty()) {
+                scanPoints.forEach { point ->
+                    drawCircle(
+                        color = glowColor.copy(alpha = 0.35f),
+                        radius = 1.6.dp.toPx(),
+                        center = Offset(
+                            center.x + point.x * scale,
+                            center.y + point.y * scale,
+                        ),
+                    )
+                }
+            }
+
             // 房间轮廓
             if (roomOutline.size >= 3) {
                 val path = Path().apply {
@@ -64,10 +79,10 @@ fun MiniMap(
                 }
                 drawPath(
                     path = path,
-                    color = AppTheme.textSecondary.copy(alpha = 0.25f),
+                    color = glowColor.copy(alpha = 0.75f),
                     style = Stroke(width = 2.dp.toPx()),
                 )
-            } else {
+            } else if (scanPoints.isEmpty()) {
                 // 占位网格
                 drawCircle(
                     color = AppTheme.textSecondary.copy(alpha = 0.12f),

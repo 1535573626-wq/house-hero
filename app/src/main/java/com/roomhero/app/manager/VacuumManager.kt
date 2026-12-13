@@ -1,12 +1,12 @@
 package com.roomhero.app.manager
 
+import android.util.Log
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial
 import com.pico.spatial.core.math.Color4
-import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.tracking.controller.ControllerTrackingProvider
 import com.pico.spatial.tracking.hmd.HMDTrackingProvider
@@ -22,13 +22,14 @@ import kotlin.math.sqrt
 
 private const val VACUUM_DISTANCE = 0.8f
 
+private const val TAG = "VacuumTool"
+
 /**
  * 管理虚拟清洁工具光标。
  *
- * 锚定优先级：
- * 1. 手部追踪（用户徒手擦/拿抹布时）
- * 2. 右手柄（用户手持真实吸尘器/洗地机时）
- * 3. HMD 前方固定点（无追踪时的兜底，Demo 中隐藏模型避免遮挡）
+ * 视觉与判定分离：
+ * - 工具模型固定在"显示器位置"（头显前方偏右下），并始终随头显视线转动；
+ * - 清洁判定用的光标是视线与地面的交点，用户"看哪清哪"。
  *
  * 同时把 HMD 朝向同步给 [MiniMapManager]。
  */
@@ -39,10 +40,37 @@ object VacuumManager {
     private var controllerProvider: ControllerTrackingProvider? = null
     private var updateJob: Job? = null
 
+    /** 清洁判定的光标位置（视线与地面的交点）。 */
     var currentPosition: Vector3 = Vector3(0f, 0f, 0f)
         private set
 
+    /** 用户视线方向（HMD 朝向），世界坐标单位向量。 */
+    var viewForward: Vector3 = Vector3(0f, 0f, -1f)
+        private set
+
+    /** 用户视线水平偏航角（度），0 表示朝向小地图的正上方（世界 -Z）。 */
+    var headingDegrees: Float = 0f
+        private set
+
+    /** 头显位置（世界坐标）。 */
+    var headPosition: Vector3 = Vector3(0f, 0f, 0f)
+        private set
+
+    /** 工具模型相对头显的偏移：正前方偏右下，模拟"拿在手里"的效果。 */
+    private const val TOOL_FORWARD = 0.42f
+    private const val TOOL_RIGHT = 0.20f
+    private const val TOOL_DOWN = 0.22f
+
+    /** 视线落地时，光标距头显的最远距离（米）。 */
+    private const val MAX_REACH = 3.0f
+
+    /** 视线接近水平时的兜底距离（米）。 */
+    private const val FALLBACK_REACH = 1.2f
+
     private var currentTool: CleaningTool = CleaningTool.VACUUM
+
+    /** 诊断日志计数器。 */
+    private var diagnosticTick = 0
 
     fun currentTool(): CleaningTool = currentTool
 
@@ -96,13 +124,14 @@ object VacuumManager {
 
         return when (tool) {
             CleaningTool.VACUUM -> {
+                // 前端（吸头）位于 -Z，与头显视线方向一致
                 val head = Entity().apply {
                     components.set(ModelComponent(MeshResource.createSphere(0.04f) ?: fallbackBox(), material))
-                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, 0.07f)
+                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, -0.07f)
                 }
                 val handle = Entity().apply {
                     components.set(ModelComponent(MeshResource.createBox(Vector3(0.025f, 0.025f, 0.22f), 0f) ?: fallbackBox(), material))
-                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, -0.04f)
+                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, 0.04f)
                 }
                 Entity().apply {
                     addChild(head)
@@ -112,11 +141,11 @@ object VacuumManager {
             CleaningTool.MOP -> {
                 val pad = Entity().apply {
                     components.set(ModelComponent(MeshResource.createBox(Vector3(0.12f, 0.02f, 0.08f), 0f) ?: fallbackBox(), material))
-                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, 0.06f)
+                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, -0.06f)
                 }
                 val handle = Entity().apply {
                     components.set(ModelComponent(MeshResource.createBox(Vector3(0.025f, 0.025f, 0.25f), 0f) ?: fallbackBox(), material))
-                    components[TransformComponent::class.java]?.position = Vector3(0f, 0.025f, -0.08f)
+                    components[TransformComponent::class.java]?.position = Vector3(0f, 0.025f, 0.08f)
                 }
                 Entity().apply {
                     addChild(pad)
@@ -126,11 +155,11 @@ object VacuumManager {
             CleaningTool.CLOTH -> {
                 val pad = Entity().apply {
                     components.set(ModelComponent(MeshResource.createSphere(0.035f) ?: fallbackBox(), material))
-                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, 0.035f)
+                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, -0.035f)
                 }
                 val handle = Entity().apply {
                     components.set(ModelComponent(MeshResource.createBox(Vector3(0.02f, 0.02f, 0.08f), 0f) ?: fallbackBox(), material))
-                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, -0.02f)
+                    components[TransformComponent::class.java]?.position = Vector3(0f, 0f, 0.02f)
                 }
                 Entity().apply {
                     addChild(pad)
@@ -161,66 +190,64 @@ object VacuumManager {
     private fun updatePosition() {
         val transform = root.components[TransformComponent::class.java] ?: return
 
-        // 1. 优先使用手部追踪位置
-        if (HandTrackingManager.isTracking) {
-            val handPos = HandTrackingManager.currentHandPosition
-            transform.apply {
-                position = handPos
-                quaternion = Quat.identity()
-                scaleVector = Vector3(1f)
-            }
-            currentPosition = handPos
-            updateHeadingFromTransform(transform)
-            return
-        }
+        // 工具朝向始终跟随头显（即"显示器的朝向"/用户视线）。
+        // 头显局部 -Z 为视线方向，因此工具模型的前端建在 -Z 侧。
+        val hmdPose = hmdProvider?.latestData?.hmdPose ?: return
+        val displayRotation = hmdPose.rotation
+        val forward = displayRotation.rotateVector(Vector3(0f, 0f, -1f))
+        val right = displayRotation.rotateVector(Vector3(1f, 0f, 0f))
+        val up = displayRotation.rotateVector(Vector3(0f, 1f, 0f))
+        viewForward = forward
+        headPosition = hmdPose.position
+        headingDegrees = Math.toDegrees(atan2(forward.x.toDouble(), -forward.z.toDouble())).toFloat()
+        MiniMapManager.setHeading(headingDegrees)
 
-        // 2. 其次使用右手柄位置
-        val controllerData = controllerProvider?.latestData
-        val rightController = controllerData?.right
-        if (rightController != null) {
-            val pos = rightController.position
-            val rot = rightController.rotation
-            transform.apply {
-                position = pos
-                quaternion = rot
-                scaleVector = Vector3(1f)
-            }
-            currentPosition = pos
-            updateHeadingFromRotation(rot)
-            return
-        }
-
-        // 3. 回退到 HMD 前方固定点；无真机/Emulator 时将工具移到视野下方避免遮挡
-        val provider = hmdProvider ?: return
-        val pose = provider.latestData.hmdPose
-
+        // 视觉：工具模型固定在"显示器位置"（头显前方偏右下），随视线转动
+        val visualPosition = hmdPose.position +
+            forward * TOOL_FORWARD +
+            right * TOOL_RIGHT +
+            up * -TOOL_DOWN
         transform.apply {
-            // 放在 HMD 正下方 10 米处，既保留逻辑光标又不可见
-            position = pose.position + Vector3(0f, -10f, 0f)
-            quaternion = pose.rotation
+            position = visualPosition
+            quaternion = displayRotation
             scaleVector = Vector3(1f)
         }
-        currentPosition = pose.position + Vector3(0f, -10f, 0f)
-        updateHeadingFromRotation(pose.rotation)
+
+        // 判定：清洁光标取"视线与地面的交点"，实现看哪清哪
+        currentPosition = groundCursor(hmdPose.position, forward)
+
+        // 低频诊断日志：确认工具朝向与清洁光标确实跟随视线
+        if (diagnosticTick++ % 30 == 0) {
+            Log.i(
+                TAG,
+                "heading=%.1f° tool=(%.2f,%.2f,%.2f) cursor=(%.2f,%.2f,%.2f)".format(
+                    headingDegrees,
+                    visualPosition.x, visualPosition.y, visualPosition.z,
+                    currentPosition.x, currentPosition.y, currentPosition.z,
+                ),
+            )
+        }
     }
 
-    private fun updateHeadingFromTransform(transform: TransformComponent) {
-        updateHeadingFromRotation(transform.quaternion)
-    }
-
-    private fun updateHeadingFromRotation(rotation: Quat) {
-        // 从四元数提取 yaw（绕 Y 轴旋转）
-        val yaw = quaternionToYaw(rotation)
-        MiniMapManager.setHeading(Math.toDegrees(yaw).toFloat())
-    }
-
-    private fun quaternionToYaw(q: Quat): Double {
-        val x = q.x
-        val y = q.y
-        val z = q.z
-        val w = q.w
-        val siny = 2.0 * (w * y - z * x)
-        val cosy = 1.0 - 2.0 * (x * x + y * y)
-        return atan2(siny, cosy)
+    /**
+     * 计算视线落在地面上的光标位置。
+     *
+     * 视线向下时与地面求交；视线接近水平时退化为前方固定距离的落点，
+     * 保证光标始终在用户前方的地面上，不会跑到无穷远。
+     */
+    private fun groundCursor(origin: Vector3, forward: Vector3): Vector3 {
+        val floorY = RoomSurfaceManager.currentFloorY()
+        val downward = forward.y < -0.05f
+        if (downward) {
+            val t = ((floorY - origin.y) / forward.y).coerceIn(0.2f, MAX_REACH)
+            return origin + forward * t
+        }
+        // 视线接近水平：取前方 FALLBACK_REACH 处的落点
+        val horizontal = Vector3(forward.x, 0f, forward.z)
+        val len = kotlin.math.sqrt(horizontal.x * horizontal.x + horizontal.z * horizontal.z)
+        val dir = if (len > 0.001f) horizontal / len else Vector3(0f, 0f, -1f)
+        val point = origin + dir * FALLBACK_REACH
+        return Vector3(point.x, floorY, point.z)
     }
 }
+

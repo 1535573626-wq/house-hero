@@ -9,11 +9,13 @@ import kotlinx.coroutines.flow.StateFlow
  * 小地图数据。
  *
  * @param outline 房间轮廓点（归一化到 [-1,1] 的局部坐标）
+ * @param scanPoints 真实扫描得到的房间点云（归一化到 [-1,1]）
  * @param targets 目标点（污渍、待归位物品、家具等）
  * @param heading 当前朝向（度，0 为北/Y-）
  */
 data class MiniMapData(
     val outline: List<Offset> = emptyList(),
+    val scanPoints: List<Offset> = emptyList(),
     val targets: List<MapTarget> = emptyList(),
     val heading: Float = 0f,
 )
@@ -29,6 +31,11 @@ object MiniMapManager {
 
     fun setOutline(outline: List<Offset>) {
         _data.value = _data.value.copy(outline = outline)
+    }
+
+    /** 设置真实扫描得到的房间点云。 */
+    fun setScanPoints(points: List<Offset>) {
+        _data.value = _data.value.copy(scanPoints = points)
     }
 
     fun setTargets(targets: List<MapTarget>) {

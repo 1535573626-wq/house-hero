@@ -36,6 +36,8 @@ import com.pico.spatial.ui.design.TextField
 import com.pico.spatial.ui.platform.containers.WindowContainerScope
 import com.roomhero.app.manager.AppFlowController
 import com.roomhero.app.manager.CharacterManager
+import com.roomhero.app.manager.DEFAULT_WEIGHT_KG
+import com.roomhero.app.manager.GENDER_UNSPECIFIED
 import com.roomhero.app.manager.GameCharacter
 import com.roomhero.app.ui.system.ConfirmDialog
 import com.roomhero.app.ui.system.GlassPanel
@@ -215,6 +217,11 @@ private fun CharacterCard(
                 fontSize = 18.sp,
                 color = AppTheme.textSecondary,
             )
+            Text(
+                text = "${character.age} 岁 · ${character.gender} · ${String.format("%.1f", character.weightKg)} kg",
+                fontSize = 16.sp,
+                color = AppTheme.textMuted,
+            )
         }
     }
 }
@@ -226,19 +233,22 @@ private fun CreateCharacterPanel(
 ) {
     var name by remember { mutableStateOf("") }
     var selectedAvatar by remember { mutableIntStateOf(0) }
+    var ageText by remember { mutableStateOf("25") }
+    var weightText by remember { mutableStateOf("60") }
+    var gender by remember { mutableStateOf(GENDER_UNSPECIFIED) }
 
     GlassPanel(
         modifier = Modifier.fillMaxSize().padding(8.dp),
         glowColor = AppTheme.glowCyan,
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(32.dp),
+            modifier = Modifier.fillMaxSize().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = "新建角色",
-                fontSize = 36.sp,
+                fontSize = 32.sp,
                 color = AppTheme.textPrimary,
             )
 
@@ -249,17 +259,74 @@ private fun CreateCharacterPanel(
                 modifier = Modifier.fillMaxWidth(0.7f),
             )
 
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxWidth(0.7f),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "年龄",
+                        fontSize = 18.sp,
+                        color = AppTheme.textSecondary,
+                    )
+                    TextField(
+                        value = ageText,
+                        onValueChange = { newValue ->
+                            ageText = newValue.filter { it.isDigit() }.take(3)
+                        },
+                        placeholder = { Text("25", fontSize = 18.sp, color = AppTheme.textMuted) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "体重 (kg)",
+                        fontSize = 18.sp,
+                        color = AppTheme.textSecondary,
+                    )
+                    TextField(
+                        value = weightText,
+                        onValueChange = { newValue ->
+                            weightText = newValue.filter { it.isDigit() || it == '.' }.take(5)
+                        },
+                        placeholder = { Text("60", fontSize = 18.sp, color = AppTheme.textMuted) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            Text(
+                text = "性别",
+                fontSize = 18.sp,
+                color = AppTheme.textSecondary,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                GENDER_OPTIONS.forEach { option ->
+                    val selected = gender == option
+                    Button(
+                        onClick = { gender = option },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (selected) AppTheme.accentOrange else AppTheme.surfaceGlass,
+                            contentColor = if (selected) Color.White else AppTheme.textSecondary,
+                        ),
+                        size = ButtonDefaults.Regular,
+                    ) {
+                        Text(text = option, fontSize = 18.sp)
+                    }
+                }
+            }
+
             Text(
                 text = "选择头像",
-                fontSize = 22.sp,
+                fontSize = 18.sp,
                 color = AppTheme.textSecondary,
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 AVATAR_COLORS.forEachIndexed { index, color ->
                     AvatarIcon(
                         index = index,
-                        size = 72.dp,
+                        size = 56.dp,
                         selected = selectedAvatar == index,
                         onClick = { selectedAvatar = index },
                     )
@@ -273,7 +340,13 @@ private fun CreateCharacterPanel(
                 Button(
                     onClick = {
                         if (name.isNotBlank()) {
-                            CharacterManager.createCharacter(name.trim(), selectedAvatar)
+                            CharacterManager.createCharacter(
+                                name = name.trim(),
+                                avatarIndex = selectedAvatar,
+                                age = ageText.toIntOrNull() ?: 25,
+                                gender = gender,
+                                weightKg = weightText.toFloatOrNull() ?: DEFAULT_WEIGHT_KG,
+                            )
                             onCreated()
                         }
                     },
@@ -331,3 +404,6 @@ private val AVATAR_COLORS = listOf(
     Color(0xFF9B5DE5),
     Color(0xFFF15BB5),
 )
+
+/** 性别选项。 */
+private val GENDER_OPTIONS = listOf("男", "女", "其他")
