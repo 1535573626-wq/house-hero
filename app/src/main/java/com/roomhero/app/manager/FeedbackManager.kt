@@ -38,6 +38,7 @@ object FeedbackManager {
     private var placeAudio: AudioResource? = null
     private var finishAudio: AudioResource? = null
     private var warningAudio: AudioResource? = null
+    private var audioLoadAttempted = false
 
     private val animatingEntities = mutableListOf<AnimatingEntity>()
     private val activeParticles = mutableListOf<Entity>()
@@ -62,30 +63,47 @@ object FeedbackManager {
     }
 
     private fun ensureAudioLoaded() {
-        if (successAudio != null || placeAudio != null || finishAudio != null) return
+        if (audioLoadAttempted) return
+        audioLoadAttempted = true
 
+        // PICO Spatial SDK 要求 FROM_ASSETS 的路径以 asset:// 开头；
+        // 之前传 "success.wav" 导致 INVALID_ARGS / Illegal file type，音效从未真正加载。
+        // 捕获 Throwable：模拟器上 SDK 的 native 音频库缺失会抛 UnsatisfiedLinkError（Error 非 Exception），
+        // 需优雅降级避免崩溃；真机上正常加载。
         try {
-            successAudio = AudioResource.load("success", "success.wav", LoadType.FROM_ASSETS)
-            placeAudio = AudioResource.load("place", "place.wav", LoadType.FROM_ASSETS)
-            finishAudio = AudioResource.load("finish", "finish.wav", LoadType.FROM_ASSETS)
-            warningAudio = AudioResource.load("warning", "warning.wav", LoadType.FROM_ASSETS)
-        } catch (e: Exception) {
-            e.printStackTrace()
+            successAudio = AudioResource.load("success", "asset://success.wav", LoadType.FROM_ASSETS)
+        } catch (e: Throwable) {
+            android.util.Log.e("FeedbackManager", "load success.wav failed: ${e.message}")
         }
+        try {
+            placeAudio = AudioResource.load("place", "asset://place.wav", LoadType.FROM_ASSETS)
+        } catch (e: Throwable) {
+            android.util.Log.e("FeedbackManager", "load place.wav failed: ${e.message}")
+        }
+        try {
+            finishAudio = AudioResource.load("finish", "asset://finish.wav", LoadType.FROM_ASSETS)
+        } catch (e: Throwable) {
+            android.util.Log.e("FeedbackManager", "load finish.wav failed: ${e.message}")
+        }
+        // warning.wav 未随包提供，碰撞警告回退到 placeAudio，不做无效加载。
+        android.util.Log.d(
+            "FeedbackManager",
+            "audio loaded: success=${successAudio != null} place=${placeAudio != null} finish=${finishAudio != null}",
+        )
     }
 
     /**
      * 播放清洁成功音效（在 [position] 处）。
      */
     fun playCleanSuccess(position: Vector3) {
-        playSpatial(successAudio, position)
+        playSpatial({ successAudio }, position)
     }
 
     /**
      * 播放整理成功音效（在 [position] 处）。
      */
     fun playPlaceSuccess(position: Vector3) {
-        playSpatial(placeAudio, position)
+        playSpatial({ placeAudio }, position)
     }
 
     /**
@@ -93,14 +111,14 @@ object FeedbackManager {
      * 如果缺少 warning.wav，会回退到 placeAudio。
      */
     fun playCollisionWarning(position: Vector3) {
-        playSpatial(warningAudio ?: placeAudio, position)
+        playSpatial({ warningAudio ?: placeAudio }, position)
     }
 
     /**
      * 播放游戏结束音效（在 HMD 前方），并触发彩带雨粒子特效。
      */
     fun playFinish(position: Vector3) {
-        playSpatial(finishAudio, position)
+        playSpatial({ finishAudio }, position)
         playConfettiRain(position)
     }
 
@@ -160,15 +178,22 @@ object FeedbackManager {
         }
     }
 
-    private fun playSpatial(audio: AudioResource?, position: Vector3) {
+    private fun playSpatial(audioProvider: () -> AudioResource?, position: Vector3) {
+        // 先确保资源加载完成，再从 provider 取最新值，避免首次调用时取到未加载的 null
         ensureAudioLoaded()
-        val resource = audio ?: return
+        val resource = audioProvider() ?: return
         val entity = Entity().apply {
             components[TransformComponent::class.java]?.position = position
         }
-        entity.playAudio(resource)
-        // 音效实体短暂存在后销毁
-        fadeOutEntity(entity)
+        try {
+            entity.playAudio(resource)
+            // 音效实体短暂存在后销毁；没有音频组件时销毁它避免泄漏
+            fadeOutEntity(entity)
+        } catch (e: Throwable) {
+            // 模拟器缺少 native 音频实现时优雅降级，不影响清洁玩法
+            android.util.Log.e("FeedbackManager", "playAudio failed: ${e.message}")
+            entity.destroy()
+        }
     }
 
     /**
