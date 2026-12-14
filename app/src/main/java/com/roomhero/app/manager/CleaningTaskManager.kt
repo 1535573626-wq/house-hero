@@ -5,6 +5,7 @@ import com.roomhero.app.model.CleaningTask
 import com.roomhero.app.model.CleaningTool
 import com.roomhero.app.model.CleaningZone
 import com.roomhero.app.model.StainType
+import com.roomhero.app.model.PlayMode
 import com.roomhero.app.model.defaultStain
 import com.roomhero.app.model.defaultTool
 import com.roomhero.app.model.nominalTargetCount
@@ -21,6 +22,14 @@ object CleaningTaskManager {
 
     private val _config = MutableStateFlow(CleaningConfig())
     val config: StateFlow<CleaningConfig> = _config
+
+    /** 玩法模式：职业（计时评级）/自由（无压力解压），默认职业。 */
+    private val _playMode = MutableStateFlow(PlayMode.CAREER)
+    val playMode: StateFlow<PlayMode> = _playMode
+
+    fun setPlayMode(mode: PlayMode) {
+        _playMode.value = mode
+    }
 
     private val _selectedZones = MutableStateFlow<Set<CleaningZone>>(emptySet())
     val selectedZones: StateFlow<Set<CleaningZone>> = _selectedZones
@@ -95,6 +104,7 @@ object CleaningTaskManager {
         _selectedZones.value = emptySet()
         _zoneStains.value = emptyMap()
         _config.value = CleaningConfig()
+        _playMode.value = PlayMode.CAREER
     }
 
     private fun defaultTargetCount(zone: CleaningZone): Int = zone.nominalTargetCount()

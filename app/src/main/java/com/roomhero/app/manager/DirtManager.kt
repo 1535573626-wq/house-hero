@@ -18,6 +18,7 @@ import com.roomhero.app.model.CleaningTool
 import com.roomhero.app.model.CleaningZone
 import com.roomhero.app.model.StainScaling
 import com.roomhero.app.model.StainType
+import com.roomhero.app.model.ToolProfiles
 import com.roomhero.app.model.nominalTargetCount
 import kotlin.math.abs
 import kotlin.random.Random
@@ -147,6 +148,12 @@ object DirtManager {
     private val stainGrid = mutableMapOf<Pair<Int, Int>, MutableList<StainPiece>>()
     private val surfaceParents = mutableListOf<Entity>()
 
+    /** 自由模式补污渍时复用最近一次的生成参数，避免重新扫描房间。 */
+    private var lastSpawnSurfaces: List<StainSurface> = emptyList()
+    private var lastSpawnStainType: StainType = StainType.CONFETTI
+    private var lastSpawnHmdPosition: Vector3 = Vector3(0f, 0f, 0f)
+    private var lastSpawnMeshes: Map<StainType, List<MeshResource>> = emptyMap()
+
     /** 本局生成的污渍总数，用于计算整体清洁度与完成率。 */
     private var totalSpawned = 0
 
@@ -219,6 +226,11 @@ object DirtManager {
         hmdPosition: Vector3 = Vector3(0f, 0f, 0f),
         stainMeshes: Map<StainType, List<MeshResource>> = emptyMap(),
     ) {
+        // 保存生成参数，供自由模式在清完后原地补充污渍
+        lastSpawnHmdPosition = hmdPosition
+        lastSpawnMeshes = stainMeshes
+        lastSpawnStainType = config.tasks.firstOrNull()?.stainType ?: StainType.CONFETTI
+        lastSpawnSurfaces = config.tasks.flatMap { surfacesForZone(it.zone, surface) }
         if (config.isEmpty) {
             spawnDirtGrid(surface, hmdPosition, stainMeshes)
             return
@@ -274,6 +286,33 @@ object DirtManager {
             "DirtManager",
             "spawn ${config.tasks.size} task(s) -> $createdTotal stains on $surfaceTotal surface(s)",
         )
+    }
+
+    /**
+     * 自由模式专用：污渍全部清完后，用最近一次的生成参数原地补充一批。
+     *
+     * 与 [spawnWithConfig] 的区别是不重置累计计数 [totalSpawned]/[cleanedTotal]，
+     * 因为自由模式没有"一局结束"，可以无限续玩；同时施加单局上限护栏避免无限堆积。
+     *
+     * @return 本次新补充的污渍数；0 表示尚未生成过或已达到上限。
+     */
+    suspend fun respawnForFreeMode(): Int {
+        val targetSurface = lastSpawnSurfaces.firstOrNull() ?: return 0
+        // 性能护栏：场上污渍过多时不再补充
+        if (stainPieces.size >= maxStainPieces() / 2) return 0
+
+        val created = spawnStainsOnSurface(
+            stainSurface = targetSurface,
+            stainType = lastSpawnStainType,
+            requestedCount = MIN_PER_SURFACE_STAINS + 2,
+            hmdPosition = lastSpawnHmdPosition,
+            startOffset = totalSpawned,
+            stainMeshes = lastSpawnMeshes,
+        )
+        totalSpawned += created
+        _remainingCount.value = stainPieces.size
+        Log.i("DirtManager", "free mode respawned $created stains (total alive=${stainPieces.size})")
+        return created
     }
 
     /**
@@ -594,9 +633,11 @@ object DirtManager {
         dtSeconds: Float = 0f,
     ): Int {
         var cleaned = 0
-        val radiusSq = radius * radius
         val centerKey = worldPosToGridKey(position)
-        val toolPower = toolPowerFor(tool)
+        // 工具差异化：功率、作用半径、特长污渍加成均由 ToolProfile 提供
+        val profile = ToolProfiles.forTool(tool)
+        val effectiveRadius = radius * profile.radius
+        val radiusSq = effectiveRadius * effectiveRadius
         // 本次正在被作用的污渍：只有它们不参与衰减
         val touched = HashSet<StainPiece>()
 
@@ -617,12 +658,11 @@ object DirtManager {
 
                     touched.add(piece)
 
-                    // 距离衰减：越靠近中心，清洁效率越高
                     val dist = kotlin.math.sqrt(distSq)
-                    val falloff = (1f - dist / radius).coerceIn(0.15f, 1f)
-                    // 工具不匹配时效率大幅下降（但不完全无效，避免卡死）
+                    // 工具效率 = 功率 × 距离衰减 × 特长加成；不匹配工具保留基础效率避免卡死
                     val typePower = if (piece.stainType.requiredTool == tool) 1f else 0.45f
-                    val rate = toolPower * typePower * falloff /
+                    val efficiency = profile.efficiencyFor(piece.stainType, dist, radius)
+                    val rate = efficiency * typePower /
                         (CLEAN_SECONDS_PER_STAIN * piece.difficulty)
 
                     piece.progress = (piece.progress + dtSeconds * rate).coerceIn(0f, 1f)
@@ -673,15 +713,6 @@ object DirtManager {
         val scale = piece.baseScale * shrink
         piece.entity.components[TransformComponent::class.java]?.scaleVector =
             Vector3(scale, scale, scale)
-    }
-
-    /**
-     * 工具的清洁效率系数。
-     */
-    private fun toolPowerFor(tool: CleaningTool): Float = when (tool) {
-        CleaningTool.VACUUM -> 1.0f
-        CleaningTool.MOP -> 1.1f
-        CleaningTool.CLOTH -> 0.8f
     }
 
     /**

@@ -59,6 +59,7 @@ import com.roomhero.app.manager.RoomScanManager
 import com.roomhero.app.manager.SettingsManager
 import com.roomhero.app.manager.VacuumManager
 import com.roomhero.app.model.CleaningEvaluator
+import com.roomhero.app.model.PlayMode
 import com.roomhero.app.ui.system.GlassPanel
 import com.roomhero.app.ui.system.GlowButton
 import com.roomhero.app.ui.system.MapTarget
@@ -712,10 +713,17 @@ private fun FinishedPanel(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "完成",
+                text = if (gameState.playMode == PlayMode.FREE) "放松完成" else "完成",
                 fontSize = 44.sp,
                 color = themeColor,
             )
+            if (gameState.playMode == PlayMode.FREE) {
+                Text(
+                    text = "自由模式 · 不计评级，随时再来一局",
+                    fontSize = 20.sp,
+                    color = AppTheme.textMuted,
+                )
+            }
             if (grade != null) {
                 // 评级（参考 Steam 同类清洁游戏：完成率 + 用时的综合评定）
                 Text(
@@ -729,7 +737,7 @@ private fun FinishedPanel(
                 fontSize = 28.sp,
                 color = AppTheme.textPrimary,
             )
-            if (gameState.mode == AppMode.Clean) {
+            if (gameState.mode == AppMode.Clean && gameState.playMode == PlayMode.CAREER) {
                 val target = CleaningEvaluator.targetSeconds(gameState.totalTargets)
                 Text(
                     text = "标准工时 ${formatElapsed(target)}",

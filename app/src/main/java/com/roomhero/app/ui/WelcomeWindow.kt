@@ -41,6 +41,7 @@ import com.roomhero.app.manager.MiniMapManager
 import com.roomhero.app.manager.ProfileManager
 import com.roomhero.app.manager.RoomBaselineManager
 import com.roomhero.app.model.CleaningZone
+import com.roomhero.app.model.PlayMode
 import com.roomhero.app.model.StainType
 import com.roomhero.app.ui.system.ConfirmDialog
 import com.roomhero.app.ui.system.GlassPanel
@@ -98,8 +99,8 @@ fun WindowContainerScope.WelcomeWindow() {
                             )
                             AppMode.Clean -> CleanConfigPanel(
                                 onBack = { showConfigBackConfirm.value = true },
-                                onStart = { config, totalTargets ->
-                                    GameStateManager.prepareCleanMode(config, totalTargets)
+                                onStart = { config, totalTargets, playMode ->
+                                    GameStateManager.prepareCleanMode(config, totalTargets, playMode)
                                     AppFlowController.startGame()
                                 },
                             )
@@ -375,10 +376,11 @@ private fun TodayGoalRing(progress: Float) {
 @Composable
 private fun CleanConfigPanel(
     onBack: () -> Unit,
-    onStart: (com.roomhero.app.model.CleaningConfig, Int) -> Unit,
+    onStart: (com.roomhero.app.model.CleaningConfig, Int, PlayMode) -> Unit,
 ) {
     val selectedZones by CleaningTaskManager.selectedZones.collectAsState()
     val config by CleaningTaskManager.config.collectAsState()
+    val playMode by CleaningTaskManager.playMode.collectAsState()
 
     GlassPanel(
         modifier = Modifier.fillMaxSize().padding(8.dp),
@@ -392,6 +394,28 @@ private fun CleanConfigPanel(
                 text = "选择清洁区域和污渍",
                 fontSize = 28.sp,
                 color = AppTheme.textPrimary,
+            )
+
+            // 玩法模式切换（借鉴《大力水冲》职业/自由双轨）
+            Text(
+                text = "玩法模式",
+                fontSize = 20.sp,
+                color = AppTheme.glowCyan,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PlayMode.entries.forEach { mode ->
+                    GlowButton(
+                        text = mode.label,
+                        onClick = { CleaningTaskManager.setPlayMode(mode) },
+                        accentColor = if (playMode == mode) AppTheme.accentOrange else AppTheme.textMuted,
+                        filled = playMode == mode,
+                    )
+                }
+            }
+            Text(
+                text = playMode.description,
+                fontSize = 16.sp,
+                color = AppTheme.textSecondary,
             )
 
             Row(
@@ -472,7 +496,7 @@ private fun CleanConfigPanel(
                 )
                 GlowButton(
                     text = if (config.isEmpty) "请先选择区域" else "开始清洁（${config.totalTargets} 处）",
-                    onClick = { onStart(config, config.totalTargets) },
+                    onClick = { onStart(config, config.totalTargets, playMode) },
                     enabled = !config.isEmpty,
                     accentColor = AppTheme.cleanPrimary,
                     filled = true,

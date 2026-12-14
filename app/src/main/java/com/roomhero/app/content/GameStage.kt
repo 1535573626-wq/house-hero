@@ -40,6 +40,7 @@ import com.roomhero.app.manager.SpatialPermissionManager
 import com.roomhero.app.manager.StainAssetManager
 import com.roomhero.app.manager.VacuumManager
 import com.roomhero.app.manager.VacuumTrailManager
+import com.roomhero.app.model.PlayMode
 import com.roomhero.app.viewmodel.AppMode
 import com.roomhero.app.viewmodel.GamePhase
 import com.roomhero.app.viewmodel.GameStateManager
@@ -334,7 +335,12 @@ private fun CleanModeStage() {
                                 GameStateManager.addScoreWithMultiplier(cleaned, scorePerStain)
                                 ProfileManager.addActivityCalories(cleaned, AppMode.Clean)
                                 if (DirtManager.remainingCount() == 0) {
-                                    GameStateManager.finishGame()
+                                    if (state.playMode == PlayMode.FREE) {
+                                        // 自由模式：清完不结束，原地补充一批继续解压
+                                        DirtManager.respawnForFreeMode()
+                                    } else {
+                                        GameStateManager.finishGame()
+                                    }
                                 }
                             }
                             // 整体清洁度（含正在清洁中的部分进度）

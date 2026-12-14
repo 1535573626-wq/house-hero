@@ -3,6 +3,7 @@ package com.roomhero.app.viewmodel
 import com.roomhero.app.model.CleaningConfig
 import com.roomhero.app.model.CleaningGrade
 import com.roomhero.app.model.CleaningEvaluator
+import com.roomhero.app.model.PlayMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -54,6 +55,8 @@ data class GameState(
     val cleanPercent: Int = 0,
     /** 结算评级（结束时计算）。 */
     val grade: CleaningGrade? = null,
+    /** 游戏模式：职业模式计时评级，自由模式无压力解压。 */
+    val playMode: PlayMode = PlayMode.CAREER,
 ) {
     val isPlaying: Boolean get() = phase == GamePhase.Playing
     val isFinished: Boolean get() = phase == GamePhase.Finished
@@ -90,15 +93,25 @@ object GameStateManager {
     /**
      * 从 Welcome Space 进入清洁模式，已在大厅完成配置。
      */
-    fun prepareCleanMode(config: CleaningConfig, totalTargets: Int) {
+    fun prepareCleanMode(
+        config: CleaningConfig,
+        totalTargets: Int,
+        playMode: PlayMode = PlayMode.CAREER,
+    ) {
         _gameState.value = GameState(
             mode = AppMode.Clean,
             phase = GamePhase.Ready,
             elapsedSeconds = 0,
             totalTargets = totalTargets,
             cleaningConfig = config,
+            playMode = playMode,
         )
         restartSession()
+    }
+
+    /** 切换清洁玩法模式（职业/自由）。 */
+    fun setPlayMode(playMode: PlayMode) {
+        _gameState.update { current -> current.copy(playMode = playMode) }
     }
 
     /**
@@ -218,7 +231,8 @@ object GameStateManager {
      */
     fun finishGame() {
         _gameState.update { current ->
-            val grade = if (current.mode == AppMode.Clean) {
+            // 自由模式纯解压，不计时评级；职业模式的清洁模式才计算 S/A/B/C/D
+            val grade = if (current.mode == AppMode.Clean && current.playMode == PlayMode.CAREER) {
                 CleaningEvaluator.grade(
                     completed = current.completedTargets,
                     total = current.totalTargets,
