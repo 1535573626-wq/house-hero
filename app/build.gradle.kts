@@ -13,12 +13,13 @@ if (localPropertiesFile.exists()) {
     localPropertiesFile.inputStream().use { localProperties.load(it) }
 }
 val tripApiToken: String = localProperties.getProperty("TRIPO_API_TOKEN", "").ifBlank {
-    // 支持不把 key 贴进对话：把 token 写在 /tmp/tripo_token.txt，构建时会自动注入 BuildConfig
-    val tmpTokenFile = file("/tmp/tripo_token.txt")
-    if (tmpTokenFile.exists()) tmpTokenFile.readText().trim() else ""
-}.ifBlank {
     // CI 环境通过环境变量注入（GitHub Actions secrets → env）
-    System.getenv("TRIPO_API_TOKEN").orEmpty()
+    // 环境变量优先于本地临时文件，避免 CI 上被本机残留的 /tmp 文件遮蔽
+    System.getenv("TRIPO_API_TOKEN").orEmpty().ifBlank {
+        // 支持不把 key 贴进对话：把 token 写在 /tmp/tripo_token.txt，构建时会自动注入 BuildConfig
+        val tmpTokenFile = file("/tmp/tripo_token.txt")
+        if (tmpTokenFile.exists()) tmpTokenFile.readText().trim() else ""
+    }
 }
 val tripApiEndpoint: String = localProperties.getProperty("TRIPO_API_ENDPOINT", "").ifBlank {
     System.getenv("TRIPO_API_ENDPOINT").orEmpty()

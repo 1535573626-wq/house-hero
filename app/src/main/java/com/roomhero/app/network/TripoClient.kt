@@ -47,8 +47,12 @@ object TripoClient {
 
     fun init(context: Context) {
         appContext = context.applicationContext
-        // 优先从 local.properties 注入的 BuildConfig 读取 token 与端点
-        if (apiToken.isNullOrBlank()) {
+        // 优先级：用户在设置面板运行时填写的 token > 构建期注入的 BuildConfig token
+        // 公开分发的构建不嵌入开发者密钥，改由使用者自行填写。
+        val runtimeToken = com.roomhero.app.manager.SettingsManager.tripoApiToken()
+        if (runtimeToken.isNotBlank()) {
+            apiToken = runtimeToken
+        } else if (apiToken.isNullOrBlank()) {
             apiToken = com.roomhero.app.BuildConfig.TRIPO_API_TOKEN
         }
         val endpoint = com.roomhero.app.BuildConfig.TRIPO_API_ENDPOINT

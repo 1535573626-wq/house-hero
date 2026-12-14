@@ -11,6 +11,7 @@ private const val KEY_PARTICLE_DENSITY = "particle_density"
 private const val KEY_SHOW_PERF_HUD = "show_perf_hud"
 private const val KEY_EMULATOR_DEMO_MODE = "emulator_demo_mode"
 private const val KEY_GAZE_FOLLOW_PANELS = "gaze_follow_panels"
+private const val KEY_TRIPO_API_TOKEN = "tripo_api_token"
 
 /**
  * 应用设置管理器。
@@ -59,10 +60,28 @@ object SettingsManager {
         _settings.value = _settings.value.copy(gazeFollowPanels = enabled)
     }
 
+    /**
+     * 保存用户在设备上手动填写的 Tripo API token。
+     *
+     * 存于应用私有 SharedPreferences（不外传、不入库），用于在公开分发的构建里
+     * 由使用者自行提供密钥，避免把开发者密钥编译进 APK。
+     */
+    fun setTripoApiToken(token: String) {
+        val trimmed = token.trim()
+        prefs?.edit()?.putString(KEY_TRIPO_API_TOKEN, trimmed)?.apply()
+        _settings.value = _settings.value.copy(tripoApiToken = trimmed)
+        com.roomhero.app.network.TripoClient.setToken(trimmed)
+    }
+
+    /** 读取用户保存的 Tripo token；未设置时返回空串。 */
+    fun tripoApiToken(): String = _settings.value.tripoApiToken
+
     fun resetAll() {
         prefs?.edit()?.clear()?.apply()
         FurnitureAnchorManager.clearLayouts()
         _settings.value = Settings()
+        // 同步清空运行时 token，避免重置后仍用旧密钥发请求
+        com.roomhero.app.network.TripoClient.setToken("")
     }
 
     private fun load(): Settings {
@@ -76,6 +95,7 @@ object SettingsManager {
             showPerfHud = pref.getBoolean(KEY_SHOW_PERF_HUD, false),
             emulatorDemoMode = pref.getBoolean(KEY_EMULATOR_DEMO_MODE, false),
             gazeFollowPanels = pref.getBoolean(KEY_GAZE_FOLLOW_PANELS, true),
+            tripoApiToken = pref.getString(KEY_TRIPO_API_TOKEN, "").orEmpty(),
         )
     }
 }
@@ -94,4 +114,6 @@ data class Settings(
     val emulatorDemoMode: Boolean = false,
     /** 面板跟随视线：转头时 UI 面板自动回到正前方，而不是固定在原地。 */
     val gazeFollowPanels: Boolean = true,
+    /** 用户在设置面板中填写的 Tripo API token（仅存于本机应用私有存储）。 */
+    val tripoApiToken: String = "",
 )

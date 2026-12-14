@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -12,12 +13,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Switch
 import com.pico.spatial.ui.design.Text
+import com.pico.spatial.ui.design.TextField
 import com.pico.spatial.ui.platform.containers.WindowContainerScope
 import com.roomhero.app.manager.ParticleDensity
 import com.roomhero.app.manager.RoomBaselineManager
@@ -88,6 +91,36 @@ fun WindowContainerScope.SettingsWindow(
                     ) {
                         Text(text = density.label, fontSize = 20.sp)
                     }
+                }
+            }
+
+            // Tripo API token：公开分发的构建不嵌入开发者密钥，由使用者在此自行填写
+            Text(text = "Tripo API Token", fontSize = 24.sp)
+            val tokenInput = remember { mutableStateOf(settings.tripoApiToken) }
+            TextField(
+                value = tokenInput.value,
+                onValueChange = { tokenInput.value = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 72.dp),
+                placeholder = { Text(text = "输入 tsk_ 开头的 token（可留空）", fontSize = 20.sp) },
+                visualTransformation = PasswordVisualTransformation(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    onClick = { SettingsManager.setTripoApiToken(tokenInput.value) },
+                    enabled = tokenInput.value.trim() != settings.tripoApiToken,
+                ) {
+                    Text(text = "保存 Token", fontSize = 20.sp)
+                }
+                Button(
+                    onClick = {
+                        tokenInput.value = ""
+                        SettingsManager.setTripoApiToken("")
+                    },
+                    enabled = settings.tripoApiToken.isNotBlank(),
+                ) {
+                    Text(text = "清除", fontSize = 20.sp)
                 }
             }
 

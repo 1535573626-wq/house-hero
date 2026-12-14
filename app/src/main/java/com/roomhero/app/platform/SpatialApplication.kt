@@ -20,8 +20,9 @@ class SpatialApplication : Application() {
         super.onCreate()
         FeedbackManager.init(this)
         FurnitureAnchorManager.init(this)
-        TripoClient.init(this)
+        // SettingsManager 先初始化：TripoClient.init 需要读取用户运行时保存的 token
         SettingsManager.init(this)
+        TripoClient.init(this)
         ProfileManager.init(this)
         RoomBaselineManager.init(this)
         RoomScanManager.init(this)
