@@ -167,9 +167,15 @@ object RoomSurfaceManager {
 
     /**
      * 获取指定语义类型的所有家具网格。
+     *
+     * 会剔除明确不可清洁的表面（窗/门/屏幕/帘/天花板等），
+     * 避免在这些现实中不处理、扫描又不稳的地方生成虚拟污渍。
      */
     fun getFurnitureMeshes(type: SemanticLabelType): List<MeshAnchor> =
-        furnitureMeshes.values.filter { type in it.semantics }
+        furnitureMeshes.values.filter { anchor ->
+            type in anchor.semantics &&
+                com.roomhero.app.model.SurfaceCleanability.isCleanable(anchor.semantics)
+        }
 
     /**
      * 获取当前已缓存的所有空间网格（含家具、物体、未知语义等）。
@@ -186,6 +192,10 @@ object RoomSurfaceManager {
      * 还会用"桌面高度 + 底部悬空 + 尺寸足够大"的几何特征兜底判断。
      */
     fun tableLikeMeshes(): List<MeshAnchor> = furnitureMeshes.values.filter { anchor ->
+        // 先剔除窗/门/屏幕等不可清洁面，避免把电视柜当成桌下空间
+        if (!com.roomhero.app.model.SurfaceCleanability.isCleanable(anchor.semantics)) {
+            return@filter false
+        }
         if (anchor.semantics.any {
                 it == SemanticLabelType.TABLE || it == SemanticLabelType.CHAIR
             }
