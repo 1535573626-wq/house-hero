@@ -154,6 +154,9 @@ object DirtManager {
     private var lastSpawnHmdPosition: Vector3 = Vector3(0f, 0f, 0f)
     private var lastSpawnMeshes: Map<StainType, List<MeshResource>> = emptyMap()
 
+    /** 本局各区域实际生成的污渍数（面积换算后的真实值，作为清单分母）。 */
+    private var spawnedByZone: Map<CleaningZone, Int> = emptyMap()
+
     /** 本局生成的污渍总数，用于计算整体清洁度与完成率。 */
     private var totalSpawned = 0
 
@@ -240,9 +243,11 @@ object DirtManager {
 
         var createdTotal = 0
         var surfaceTotal = 0
+        val zoneCounts = mutableMapOf<CleaningZone, Int>()
         config.tasks.forEach { task ->
             val stainSurfaces = surfacesForZone(task.zone, surface)
             surfaceTotal += stainSurfaces.size
+            var taskCreated = 0
             // 按面积分配数量：桌下这类补充表面也能拿到合理的污渍数量
             val totalArea = stainSurfaces
                 .sumOf { (it.bounds.x * it.bounds.y).toDouble() }
@@ -273,13 +278,16 @@ object DirtManager {
                     stainMeshes = stainMeshes,
                 )
                 createdTotal += created
+                taskCreated += created
                 Log.i(
                     "DirtManager",
                     "surface zone=${stainSurface.zone.id} area=${"%.1f".format(area)}m2 " +
                         "request=$countPerSurface created=$created",
                 )
             }
+            zoneCounts[task.zone] = taskCreated
         }
+        spawnedByZone = zoneCounts
         totalSpawned = createdTotal
         _remainingCount.value = createdTotal
         Log.i(
@@ -727,6 +735,13 @@ object DirtManager {
 
     fun remainingCount(): Int = stainPieces.size
     fun totalCount(): Int = stainPieces.size
+
+    /** 各区域剩余污渍数，用于驱动本局任务清单的逐项打勾。 */
+    fun remainingByZone(): Map<CleaningZone, Int> =
+        stainPieces.groupingBy { it.zone }.eachCount()
+
+    /** 各区域本局实际生成的污渍数（清单分母）。 */
+    fun spawnedByZone(): Map<CleaningZone, Int> = spawnedByZone
 
     /** 剩余污渍的世界坐标，用于小地图投影。 */
     fun remainingPositions(): List<Vector3> = stainPieces.map { it.worldPos }

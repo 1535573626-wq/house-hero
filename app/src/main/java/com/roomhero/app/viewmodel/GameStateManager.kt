@@ -4,6 +4,7 @@ import com.roomhero.app.model.CleaningConfig
 import com.roomhero.app.model.CleaningGrade
 import com.roomhero.app.model.CleaningEvaluator
 import com.roomhero.app.model.PlayMode
+import com.roomhero.app.model.ChecklistItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -81,6 +82,14 @@ object GameStateManager {
 
     private val _sessionId = MutableStateFlow(0)
     val sessionId: StateFlow<Int> = _sessionId
+
+    /** 本局任务清单（按区域逐项打勾），由清洁循环刷新。 */
+    private val _checklist = MutableStateFlow<List<ChecklistItem>>(emptyList())
+    val checklist: StateFlow<List<ChecklistItem>> = _checklist
+
+    fun setChecklist(items: List<ChecklistItem>) {
+        _checklist.value = items
+    }
 
     /**
      * 切换应用模式。切换后重置状态并触发 SpatialView 重建。

@@ -41,6 +41,7 @@ import com.roomhero.app.manager.StainAssetManager
 import com.roomhero.app.manager.VacuumManager
 import com.roomhero.app.manager.VacuumTrailManager
 import com.roomhero.app.model.PlayMode
+import com.roomhero.app.model.SessionChecklist
 import com.roomhero.app.viewmodel.AppMode
 import com.roomhero.app.viewmodel.GamePhase
 import com.roomhero.app.viewmodel.GameStateManager
@@ -345,6 +346,16 @@ private fun CleanModeStage() {
                             }
                             // 整体清洁度（含正在清洁中的部分进度）
                             GameStateManager.setCleanPercent(DirtManager.cleanlinessPercent())
+                            // 刷新本局任务清单（按区域逐项打勾）
+                            if (state.mode == AppMode.Clean) {
+                                GameStateManager.setChecklist(
+                                    SessionChecklist.build(
+                                        config = config,
+                                        totalByZone = DirtManager.spawnedByZone(),
+                                        remainingByZone = DirtManager.remainingByZone(),
+                                    ),
+                                )
+                            }
                         }
                         delay(50)
                     }

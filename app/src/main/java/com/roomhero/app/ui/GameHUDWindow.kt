@@ -78,6 +78,7 @@ import java.util.concurrent.TimeUnit
 @Composable
 fun WindowContainerScope.GameHUDWindow() {
     val gameState by GameStateManager.gameState.collectAsState()
+    val checklist by GameStateManager.checklist.collectAsState()
     val fps by PerformanceManager.fps.collectAsState()
     val frameTimeMs by PerformanceManager.frameTimeMs.collectAsState()
     val entityCount by PerformanceManager.entityCount.collectAsState()
@@ -172,6 +173,7 @@ fun WindowContainerScope.GameHUDWindow() {
                             completed = gameState.completedTargets,
                             total = gameState.totalTargets,
                             combo = combo,
+                            checklist = checklist,
                             onFinish = {
                                 // 结束清洁：结算并进入总结面板
                                 GameStateManager.finishGame()
@@ -563,6 +565,7 @@ private fun PlayingPanel(
     completed: Int,
     total: Int,
     combo: Int,
+    checklist: List<com.roomhero.app.model.ChecklistItem>,
     onFinish: () -> Unit,
     onBackToLobby: () -> Unit,
 ) {
@@ -616,6 +619,23 @@ private fun PlayingPanel(
                         )
                     },
             )
+            // 本局任务清单（家务大冒险式 To-Do）：逐项打勾
+            if (mode == AppMode.Clean && checklist.isNotEmpty()) {
+                Text(
+                    text = "本局清单",
+                    fontSize = 18.sp,
+                    color = AppTheme.textSecondary,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                checklist.forEach { item ->
+                    Text(
+                        text = "${if (item.isDone) "✓" else "○"} ${item.zone.label} · ${item.stainType.label} " +
+                            "(${item.cleaned}/${item.total})",
+                        fontSize = 16.sp,
+                        color = if (item.isDone) AppTheme.cleanPrimary else AppTheme.textPrimary,
+                    )
+                }
+            }
         }
 
         // 底部操作区：结束清洁（进入结算总结）与返回大厅
