@@ -124,6 +124,24 @@ fun WindowContainerScope.SettingsWindow(
                 }
             }
 
+            // 机型与追踪模式兼容声明（借鉴《MR原点家装》上架前必须写清的兼容性说明）
+            val showCompatibility = remember { mutableStateOf(false) }
+            Button(onClick = { showCompatibility.value = !showCompatibility.value }) {
+                Text(
+                    text = if (showCompatibility.value) "收起兼容说明" else "兼容性与隐私说明",
+                    fontSize = 20.sp,
+                )
+            }
+            if (showCompatibility.value) {
+                Text(
+                    text = "适配机型：PICO 4 Ultra 及以上（需支持空间网格与平面检测）。" +
+                        "首次进入需授予空间数据权限并环视房间完成扫描。" +
+                        "房间布局变动后请在设置中重新扫描。空间网格数据仅在本机用于生成清洁目标，不上传。",
+                    fontSize = 16.sp,
+                    color = AppTheme.textMuted,
+                )
+            }
+
             // 重新扫描房间
             val showConfirmRescan = remember { mutableStateOf(false) }
             if (showConfirmRescan.value) {

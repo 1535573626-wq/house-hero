@@ -79,6 +79,7 @@ import java.util.concurrent.TimeUnit
 fun WindowContainerScope.GameHUDWindow() {
     val gameState by GameStateManager.gameState.collectAsState()
     val checklist by GameStateManager.checklist.collectAsState()
+    val activeEvent by com.roomhero.app.manager.SurpriseEventManager.activeEvent.collectAsState()
     val fps by PerformanceManager.fps.collectAsState()
     val frameTimeMs by PerformanceManager.frameTimeMs.collectAsState()
     val entityCount by PerformanceManager.entityCount.collectAsState()
@@ -174,6 +175,7 @@ fun WindowContainerScope.GameHUDWindow() {
                             total = gameState.totalTargets,
                             combo = combo,
                             checklist = checklist,
+                            activeEvent = activeEvent,
                             onFinish = {
                                 // 结束清洁：结算并进入总结面板
                                 GameStateManager.finishGame()
@@ -566,11 +568,25 @@ private fun PlayingPanel(
     total: Int,
     combo: Int,
     checklist: List<com.roomhero.app.model.ChecklistItem>,
+    activeEvent: com.roomhero.app.model.ActiveEvent?,
     onFinish: () -> Unit,
     onBackToLobby: () -> Unit,
 ) {
     val themeColor = AppTheme.primaryFor(mode)
     Box(modifier = Modifier.fillMaxSize()) {
+        // 意外事件提示条（家务大冒险式惊喜/风险）
+        if (activeEvent != null) {
+            val ev = activeEvent.event
+            GlassPanel(
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp),
+                glowColor = if (ev.isPositive) AppTheme.cleanPrimary else AppTheme.warning,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(text = "⚡ ${ev.title}", fontSize = 24.sp, color = themeColor)
+                    Text(text = ev.description, fontSize = 18.sp, color = AppTheme.textPrimary)
+                }
+            }
+        }
         Column(
             modifier = Modifier
                 .align(Alignment.Center)

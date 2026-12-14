@@ -38,6 +38,7 @@ import com.roomhero.app.manager.RoomSurfaceManager
 import com.roomhero.app.manager.ScanEffectManager
 import com.roomhero.app.manager.SpatialPermissionManager
 import com.roomhero.app.manager.StainAssetManager
+import com.roomhero.app.manager.SurpriseEventManager
 import com.roomhero.app.manager.VacuumManager
 import com.roomhero.app.manager.VacuumTrailManager
 import com.roomhero.app.model.PlayMode
@@ -300,6 +301,7 @@ private fun CleanModeStage() {
             )
             GameStateManager.setReady(DirtManager.totalCount())
             GameStateManager.startGame()
+            SurpriseEventManager.startSession()
 
             coroutineScope {
                 launch {
@@ -367,6 +369,14 @@ private fun CleanModeStage() {
                         if (previous.isPlaying) {
                             delay(1000)
                             GameStateManager.tick()
+                            // 意外事件：仅清洁职业模式触发，效果为加分/扣分（不改动污渍本身）
+                            if (previous.mode == AppMode.Clean && previous.playMode == PlayMode.CAREER) {
+                                SurpriseEventManager.tick()?.let { event ->
+                                    if (event.scoreDelta != 0) {
+                                        GameStateManager.addScoreWithMultiplier(1, event.scoreDelta)
+                                    }
+                                }
+                            }
                             ProfileManager.tickCalories(
                                 mode = AppMode.Clean,
                                 tool = VacuumManager.currentTool(),
