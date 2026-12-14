@@ -10,6 +10,7 @@ private const val KEY_SOUND_ENABLED = "sound_enabled"
 private const val KEY_PARTICLE_DENSITY = "particle_density"
 private const val KEY_SHOW_PERF_HUD = "show_perf_hud"
 private const val KEY_EMULATOR_DEMO_MODE = "emulator_demo_mode"
+private const val KEY_GAZE_FOLLOW_PANELS = "gaze_follow_panels"
 
 /**
  * 应用设置管理器。
@@ -50,6 +51,14 @@ object SettingsManager {
         _settings.value = _settings.value.copy(emulatorDemoMode = enabled)
     }
 
+    /**
+     * 面板是否跟随视线摆放（转头时面板自动回到正前方）。
+     */
+    fun setGazeFollowPanels(enabled: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_GAZE_FOLLOW_PANELS, enabled)?.apply()
+        _settings.value = _settings.value.copy(gazeFollowPanels = enabled)
+    }
+
     fun resetAll() {
         prefs?.edit()?.clear()?.apply()
         FurnitureAnchorManager.clearLayouts()
@@ -66,6 +75,7 @@ object SettingsManager {
             ),
             showPerfHud = pref.getBoolean(KEY_SHOW_PERF_HUD, false),
             emulatorDemoMode = pref.getBoolean(KEY_EMULATOR_DEMO_MODE, false),
+            gazeFollowPanels = pref.getBoolean(KEY_GAZE_FOLLOW_PANELS, true),
         )
     }
 }
@@ -82,4 +92,6 @@ data class Settings(
     val showPerfHud: Boolean = true,
     /** Emulator 演示模式：降低污渍数量、跳过 Tripo API、使用程序化奖励，避免模拟器低内存被杀。 */
     val emulatorDemoMode: Boolean = false,
+    /** 面板跟随视线：转头时 UI 面板自动回到正前方，而不是固定在原地。 */
+    val gazeFollowPanels: Boolean = true,
 )

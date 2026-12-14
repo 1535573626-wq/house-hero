@@ -177,6 +177,35 @@ object RoomSurfaceManager {
     fun getAllFurnitureMeshes(): List<MeshAnchor> = furnitureMeshes.values.toList()
 
     /**
+     * 识别出的"桌类"家具（桌子 / 椅子）。
+     *
+     * 桌下是开放空间，用户弯腰时应该能看到并清洁地面污渍；
+     * 沙发、床、柜子这类"实心到地面"的家具则没有桌下空间。
+     *
+     * 语义识别在真机上经常缺失（返回 UNKNOWN），因此除了 TABLE/CHAIR 语义，
+     * 还会用"桌面高度 + 底部悬空 + 尺寸足够大"的几何特征兜底判断。
+     */
+    fun tableLikeMeshes(): List<MeshAnchor> = furnitureMeshes.values.filter { anchor ->
+        if (anchor.semantics.any {
+                it == SemanticLabelType.TABLE || it == SemanticLabelType.CHAIR
+            }
+        ) {
+            return@filter true
+        }
+        val size = anchor.boundingBoxSize
+        if (size.x < 0.35f || size.z < 0.35f) return@filter false
+        val center = anchor.transform.position
+        val bottom = center.y - size.y / 2f
+        val top = center.y + size.y / 2f
+        top in 0.5f..1.3f && bottom > 0.25f
+    }.also { hits ->
+        Log.i(
+            TAG,
+            "tableLikeMeshes: ${hits.size} of ${furnitureMeshes.size} mesh(es)",
+        )
+    }
+
+    /**
      * 所有地面平面的世界坐标顶点（真实扫描得到的地面轮廓点）。
      *
      * 平面锚点的 [PlaneAnchor.vertices] 是锚点局部坐标，需要用锚点自身的旋转与位置变换到世界坐标。

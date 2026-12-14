@@ -57,6 +57,7 @@ import com.roomhero.app.manager.PerformanceManager
 import com.roomhero.app.manager.ProfileManager
 import com.roomhero.app.manager.RoomScanManager
 import com.roomhero.app.manager.SettingsManager
+import com.roomhero.app.manager.StainCollector
 import com.roomhero.app.manager.VacuumManager
 import com.roomhero.app.ui.system.GlassPanel
 import com.roomhero.app.ui.system.GlowButton
@@ -170,6 +171,14 @@ fun WindowContainerScope.GameHUDWindow() {
                             completed = gameState.completedTargets,
                             total = gameState.totalTargets,
                             combo = combo,
+                            onFinish = {
+                                // 结束清洁：结算并进入总结面板
+                                GameStateManager.finishGame()
+                            },
+                            onToggleBin = {
+                                // 锚定收集桶：放到当前视线落点，扫过的污渍会被吸进桶里
+                                StainCollector.toggleBin(VacuumManager.currentPosition)
+                            },
                             onBackToLobby = backToLobby,
                         )
                         GamePhase.Finished -> FinishedPanel(
@@ -205,7 +214,8 @@ fun WindowContainerScope.GameHUDWindow() {
                 GuideCard(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = 8.dp, bottom = 36.dp),
+                        // 底部是操作按钮行，指引卡上移避免与按钮重叠
+                        .padding(start = 8.dp, bottom = 104.dp),
                 )
             }
 
@@ -216,7 +226,6 @@ fun WindowContainerScope.GameHUDWindow() {
                     modifier = Modifier.align(Alignment.BottomEnd),
                 )
             }
-
             // 手势提示
             HandGestureHint(gameState)
 
@@ -382,6 +391,8 @@ private fun ComboBadge(combo: Int, modifier: Modifier = Modifier) {
 
 @Composable
 private fun ToolCard(toolName: String, modifier: Modifier = Modifier) {
+    val binPlaced by StainCollector.binPlaced.collectAsState()
+    val collected by StainCollector.collectedCount.collectAsState()
     GlassPanel(
         modifier = modifier.width(160.dp),
         glowColor = AppTheme.glowCyanDim,
@@ -399,6 +410,16 @@ private fun ToolCard(toolName: String, modifier: Modifier = Modifier) {
                 text = toolName,
                 fontSize = 24.sp,
                 color = AppTheme.textPrimary,
+            )
+            Text(
+                text = if (binPlaced) "收集：收集桶" else "收集：吸尘器",
+                fontSize = 14.sp,
+                color = if (binPlaced) AppTheme.warning else AppTheme.textSecondary,
+            )
+            Text(
+                text = "已吸附 $collected 处",
+                fontSize = 14.sp,
+                color = AppTheme.textMuted,
             )
             // 电量槽占位
             Box(
@@ -549,9 +570,12 @@ private fun PlayingPanel(
     completed: Int,
     total: Int,
     combo: Int,
+    onFinish: () -> Unit,
+    onToggleBin: () -> Unit,
     onBackToLobby: () -> Unit,
 ) {
     val themeColor = AppTheme.primaryFor(mode)
+    val binPlaced by StainCollector.binPlaced.collectAsState()
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -603,12 +627,29 @@ private fun PlayingPanel(
             )
         }
 
-        GlowButton(
-            text = "返回大厅",
-            onClick = onBackToLobby,
-            accentColor = AppTheme.textSecondary,
+        // 底部操作区：结束清洁（进入结算总结）与返回大厅
+        Row(
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
-        )
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (mode == AppMode.Clean) {
+                GlowButton(
+                    text = if (binPlaced) "移除收集桶" else "放置收集桶",
+                    onClick = onToggleBin,
+                    accentColor = if (binPlaced) AppTheme.warning else themeColor,
+                )
+            }
+            GlowButton(
+                text = "结束清洁",
+                onClick = onFinish,
+                accentColor = themeColor,
+            )
+            GlowButton(
+                text = "返回大厅",
+                onClick = onBackToLobby,
+                accentColor = AppTheme.textSecondary,
+            )
+        }
     }
 }
 
@@ -697,6 +738,19 @@ private fun FinishedPanel(
                 color = AppTheme.textPrimary,
             )
             if (gameState.mode != AppMode.Furniture) {
+                Text(
+                    text = "已清洁 ${gameState.completedTargets} / ${gameState.totalTargets} 处  |  得分 ${gameState.score}",
+                    fontSize = 20.sp,
+                    color = AppTheme.textPrimary,
+                )
+                // 未清理完就结束时要明确说明，避免用户误以为已全部完成
+                if (gameState.completedTargets < gameState.totalTargets) {
+                    Text(
+                        text = "本次提前结束，还有 ${gameState.totalTargets - gameState.completedTargets} 处未清理",
+                        fontSize = 18.sp,
+                        color = AppTheme.warning,
+                    )
+                }
                 Text(
                     text = "${String.format("%.1f", calories)} kcal  |  +${gameState.xpGained} XP",
                     fontSize = 20.sp,

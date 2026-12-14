@@ -5,6 +5,11 @@ import android.content.SharedPreferences
 import android.util.Log
 import androidx.compose.ui.geometry.Offset
 import com.pico.spatial.core.math.Vector3
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -86,6 +91,14 @@ object RoomScanManager {
     private val _scanStats = MutableStateFlow(RoomScanStats())
     val scanStats: StateFlow<RoomScanStats> = _scanStats
 
+    private val _isScanning = MutableStateFlow(false)
+
+    /** 当前是否正在扫描（用于在角色选择等界面提示"正在自动扫描房间"）。 */
+    val isScanning: StateFlow<Boolean> = _isScanning
+
+    /** 正在进行的扫描任务，用于让重复触发共享同一次扫描结果。 */
+    private var activeScan: Deferred<RoomScanResult>? = null
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         lastResult = loadSavedResult()
@@ -108,54 +121,81 @@ object RoomScanManager {
     /**
      * 执行一次真实房间扫描。
      *
+     * 如果已经有扫描在进行，会直接复用该次扫描的结果，不会重复扫描。
+     *
      * @param progress 扫描进度回调（0.0 ~ 1.0）
      * @return 扫描结果
      */
     suspend fun scan(progress: (Float) -> Unit = {}): RoomScanResult {
-        _scanProgress.value = 0f
-        _scanStats.value = RoomScanStats()
-
-        RoomSurfaceManager.start()
-        progress(0.05f)
-        _scanProgress.value = 0.05f
-
-        // 1. 等待首个地面平面
-        val floor = RoomSurfaceManager.awaitFloor(timeoutMillis = 6_000L)
-        progress(0.3f)
-        _scanProgress.value = 0.3f
-
-        // 2. 持续收集锚点数据，让用户环视四周
-        var elapsed = 0L
-        while (elapsed < SCAN_DURATION_MS) {
-            delay(250L)
-            elapsed += 250L
-            val ratio = (elapsed.toFloat() / SCAN_DURATION_MS).coerceIn(0f, 1f)
-            val current = 0.3f + 0.65f * ratio
-            progress(current)
-            _scanProgress.value = current
-            _scanStats.value = RoomScanStats(
-                planeCount = RoomSurfaceManager.floorPlaneCount(),
-                meshCount = RoomSurfaceManager.meshAnchorCount(),
-                pointCount = RoomSurfaceManager.roomMeshPoints(MAX_SCAN_POINTS).size,
-                usingFallback = floor.isFallback,
-            )
+        val existing = activeScan
+        if (existing != null) {
+            // 已有扫描在跑：等待它完成并复用结果
+            progress(0f)
+            return existing.await()
         }
 
-        // 3. 用真实扫描数据构建房间轮廓
-        val result = buildResult(floor)
-        lastResult = result
-        saveResult(result)
-        progress(1f)
-        _scanProgress.value = 1f
-        _scanStats.value = RoomScanStats(
-            planeCount = result.planeCount,
-            meshCount = result.meshCount,
-            pointCount = result.scanPoints.size,
-            usingFallback = !result.isReal,
-        )
+        val deferred = CoroutineScope(Dispatchers.Main).async(start = CoroutineStart.LAZY) {
+            runScan(progress)
+        }
+        activeScan = deferred
+        deferred.start()
+        try {
+            return deferred.await()
+        } finally {
+            if (activeScan === deferred) activeScan = null
+        }
+    }
 
-        applyToMiniMap(result)
-        return result
+    private suspend fun runScan(progress: (Float) -> Unit): RoomScanResult {
+        _scanProgress.value = 0f
+        _scanStats.value = RoomScanStats()
+        _isScanning.value = true
+
+        try {
+            RoomSurfaceManager.start()
+            progress(0.05f)
+            _scanProgress.value = 0.05f
+
+            // 1. 等待首个地面平面
+            val floor = RoomSurfaceManager.awaitFloor(timeoutMillis = 6_000L)
+            progress(0.3f)
+            _scanProgress.value = 0.3f
+
+            // 2. 持续收集锚点数据，让用户环视四周
+            var elapsed = 0L
+            while (elapsed < SCAN_DURATION_MS) {
+                delay(250L)
+                elapsed += 250L
+                val ratio = (elapsed.toFloat() / SCAN_DURATION_MS).coerceIn(0f, 1f)
+                val current = 0.3f + 0.65f * ratio
+                progress(current)
+                _scanProgress.value = current
+                _scanStats.value = RoomScanStats(
+                    planeCount = RoomSurfaceManager.floorPlaneCount(),
+                    meshCount = RoomSurfaceManager.meshAnchorCount(),
+                    pointCount = RoomSurfaceManager.roomMeshPoints(MAX_SCAN_POINTS).size,
+                    usingFallback = floor.isFallback,
+                )
+            }
+
+            // 3. 用真实扫描数据构建房间轮廓
+            val result = buildResult(floor)
+            lastResult = result
+            saveResult(result)
+            progress(1f)
+            _scanProgress.value = 1f
+            _scanStats.value = RoomScanStats(
+                planeCount = result.planeCount,
+                meshCount = result.meshCount,
+                pointCount = result.scanPoints.size,
+                usingFallback = !result.isReal,
+            )
+
+            applyToMiniMap(result)
+            return result
+        } finally {
+            _isScanning.value = false
+        }
     }
 
     /**

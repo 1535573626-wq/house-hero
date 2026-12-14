@@ -3,6 +3,7 @@ package com.roomhero.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -39,6 +42,7 @@ import com.roomhero.app.manager.CharacterManager
 import com.roomhero.app.manager.DEFAULT_WEIGHT_KG
 import com.roomhero.app.manager.GENDER_UNSPECIFIED
 import com.roomhero.app.manager.GameCharacter
+import com.roomhero.app.manager.RoomScanManager
 import com.roomhero.app.ui.system.ConfirmDialog
 import com.roomhero.app.ui.system.GlassPanel
 import com.roomhero.app.ui.system.StatusBar
@@ -96,6 +100,26 @@ fun WindowContainerScope.CharacterSelectWindow() {
                     }
                 }
 
+                // 自动扫描提示：进入应用后会自动扫描房间，这里告诉用户环视即可
+                val scanning by RoomScanManager.isScanning.collectAsState()
+                val scanProgress by RoomScanManager.scanProgress.collectAsState()
+                if (scanning) {
+                    GlassPanel(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 24.dp),
+                        glowColor = AppTheme.glowCyanDim,
+                    ) {
+                        Text(
+                            text = "正在自动扫描房间… ${(scanProgress * 100).toInt()}%" +
+                                "  请缓慢环顾四周",
+                            fontSize = 16.sp,
+                            color = AppTheme.textSecondary,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+
                 if (showExitConfirm) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -127,7 +151,14 @@ private fun CharacterListPanel(
     onCreate: () -> Unit,
     onExit: () -> Unit,
 ) {
+    // 角色较多时列表会超出窗口，允许上下左右滑动查看
+    val listVerticalScroll = rememberScrollState()
+    val listHorizontalScroll = rememberScrollState()
+
     Column(
+        modifier = Modifier
+            .verticalScroll(listVerticalScroll)
+            .horizontalScroll(listHorizontalScroll),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
@@ -241,8 +272,17 @@ private fun CreateCharacterPanel(
         modifier = Modifier.fillMaxSize().padding(8.dp),
         glowColor = AppTheme.glowCyan,
     ) {
+        // 面板内容可能超出窗口（尤其在小尺寸窗口或系统弹出键盘时），
+        // 因此同时支持纵向与横向滑动，避免按钮被挡住无法操作。
+        val verticalScroll = rememberScrollState()
+        val horizontalScroll = rememberScrollState()
+
         Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp)
+                .verticalScroll(verticalScroll)
+                .horizontalScroll(horizontalScroll),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

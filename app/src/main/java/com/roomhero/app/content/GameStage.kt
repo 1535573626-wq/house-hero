@@ -38,6 +38,7 @@ import com.roomhero.app.manager.RoomSurfaceManager
 import com.roomhero.app.manager.ScanEffectManager
 import com.roomhero.app.manager.SpatialPermissionManager
 import com.roomhero.app.manager.StainAssetManager
+import com.roomhero.app.manager.StainCollector
 import com.roomhero.app.manager.VacuumManager
 import com.roomhero.app.manager.VacuumTrailManager
 import com.roomhero.app.viewmodel.AppMode
@@ -55,6 +56,7 @@ fun GameStage() {
     val sessionId by GameStateManager.sessionId.collectAsState()
     val flowStage by AppFlowController.stage.collectAsState()
     val gameState by GameStateManager.gameState.collectAsState()
+    val backgroundScanning by RoomScanManager.isScanning.collectAsState()
     var hasPaused by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val navigator = LocalSpatialNavigator.current
@@ -65,8 +67,25 @@ fun GameStage() {
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         SpatialPermissionManager.logResult(SpatialPermissionManager.SPATIAL_DATA, granted)
-        // 无论授权与否都继续扫描：被拒绝时以虚拟地面兜底，保证流程可完成
-        startRoomScan()
+        if (AppFlowController.stage.value == AppFlowController.Stage.CharacterSelect) {
+            // 应用刚启动时的自动扫描：只更新房间数据，不打断当前的流程
+            startBackgroundScan()
+        } else {
+            // 无论授权与否都继续扫描：被拒绝时以虚拟地面兜底，保证流程可完成
+            startRoomScan()
+        }
+    }
+
+    // 进入应用即自动扫描空间：不用等用户创建完角色再去手动扫描，
+    // 打开应用的同时后台就把房间扫好，用户环视几秒即可完成。
+    LaunchedEffect(Unit) {
+        if (!RoomScanManager.hasScan()) {
+            if (SpatialPermissionManager.needsSpatialData(context)) {
+                permissionLauncher.launch(SpatialPermissionManager.SPATIAL_DATA)
+            } else {
+                startBackgroundScan()
+            }
+        }
     }
 
     // 模式切换时显示过渡画面（首次启动不触发）
@@ -143,6 +162,11 @@ fun GameStage() {
         ScanningStage()
         return
     }
+    // 应用启动时的后台扫描：同样展示 3D 扫描特效，但不影响角色选择流程
+    if (backgroundScanning && flowStage == AppFlowController.Stage.CharacterSelect) {
+        ScanningStage()
+        return
+    }
     if (flowStage == AppFlowController.Stage.Game) {
         key(sessionId) {
             MainStageContent()
@@ -161,6 +185,18 @@ private fun startRoomScan() {
         RoomScanManager.scan()
         GameStateManager.setReady(0)
         AppFlowController.onRoomScanFinished()
+    }
+}
+
+/**
+ * 应用启动时的后台扫描。
+ *
+ * 只更新房间扫描结果（小地图底图、平面/网格缓存），不改变当前应用流程，
+ * 用户仍然停留在角色选择界面，可以边创建角色边环视房间。
+ */
+private fun startBackgroundScan() {
+    CoroutineScope(Dispatchers.Main).launch {
+        RoomScanManager.scan()
     }
 }
 
@@ -226,12 +262,14 @@ private fun CleanModeStage() {
             FeedbackManager.updateAnimations(AnimationDt)
             RewardManager.update(AnimationDt)
             VacuumTrailManager.update(AnimationDt)
+            StainCollector.update(AnimationDt)
         },
         initial = { content, _ ->
             content.addEntity(DirtManager.root)
             content.addEntity(VacuumManager.root)
             content.addEntity(VacuumTrailManager.root)
             content.addEntity(RewardManager.root)
+            content.addEntity(StainCollector.root)
 
             // 若已从 Welcome Space 完成配置（phase 为 Ready 或更后），则跳过配置等待。
             if (GameStateManager.gameState.value.phase == GamePhase.Config) {
@@ -285,7 +323,13 @@ private fun CleanModeStage() {
                             // 更新清洁指引：把最近的污渍标记出来，告诉用户对准哪里
                             DirtManager.updateGuide(vacuumPos)
 
-                            val cleaned = DirtManager.cleanAt(vacuumPos, radius = 0.32f)
+                            val cleaned = DirtManager.cleanAt(
+                                vacuumPos,
+                                radius = 0.32f,
+                            ) { entity, worldPos ->
+                                // 污渍被"吸"到收集目标上（吸尘器或锚定在房间里的收集桶）
+                                StainCollector.collect(entity, worldPos)
+                            }
                             if (cleaned > 0) {
                                 val combo = DirtManager.currentCombo()
                                 val scorePerStain = 10 + (combo - 1) * 3
@@ -349,6 +393,7 @@ private fun CleanModeStage() {
             VacuumTrailManager.reset()
             HandTrackingManager.stop()
             RewardManager.reset()
+            StainCollector.reset()
             RoomSurfaceManager.stop()
         }
     )

@@ -1,5 +1,6 @@
 package com.roomhero.app.manager
 
+import android.util.Log
 import androidx.compose.ui.geometry.Offset
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
@@ -74,9 +75,18 @@ private data class StainPiece(
 )
 
 /**
+ * 世界坐标下的 XZ 轴对齐矩形。
+ */
+private data class XZRect(val minX: Float, val minZ: Float, val maxX: Float, val maxZ: Float) {
+    fun contains(x: Float, z: Float): Boolean = x in minX..maxX && z in minZ..maxZ
+}
+
+/**
  * 污渍生成表面。
  *
  * 复用 [FloorSurface] 结构，但可表示地面、桌面、墙面、沙发、玻璃等任意平面。
+ *
+ * @param avoidRect 需要避开的矩形（用于"桌下"这类与主地面重叠的补充表面）
  */
 private data class StainSurface(
     val position: Vector3,
@@ -84,6 +94,7 @@ private data class StainSurface(
     val bounds: Vector2,
     val isVertical: Boolean = false,
     val zone: CleaningZone = CleaningZone.FLOOR,
+    val avoidRect: XZRect? = null,
 )
 
 /**
@@ -121,15 +132,14 @@ object DirtManager {
         Color4(0.10f, 0.90f, 1.00f, 0.90f),
     )
 
-    private val stainBaseColors = mapOf(
-        StainType.CONFETTI to null,
-        StainType.LEAVES to Color4(0.55f, 0.32f, 0.12f, 0.90f),
-        StainType.MUD to Color4(0.32f, 0.22f, 0.15f, 0.92f),
-        StainType.CAT_HAIR to Color4(0.85f, 0.82f, 0.78f, 0.90f),
-    )
+    /** 落叶基准色（枯叶的暖棕色）。 */
+    private val LEAF_COLOR = Color4(0.55f, 0.32f, 0.12f, 0.90f)
 
-    /** 缓存每种污渍类型的材质，避免重复创建。 */
-    private val stainMaterials = mutableMapOf<StainType, PhysicallyBasedMaterial>()
+    /** 泥巴基准色（深褐）。 */
+    private val MUD_COLOR = Color4(0.32f, 0.22f, 0.15f, 0.92f)
+
+    /** 猫毛基准色（灰白）。 */
+    private val CAT_HAIR_COLOR = Color4(0.85f, 0.82f, 0.78f, 0.90f)
 
     /** 缓存落叶变体材质（按变体索引）。 */
     private val leafMaterials = mutableMapOf<Int, PhysicallyBasedMaterial>()
@@ -173,24 +183,40 @@ object DirtManager {
         reset()
 
         var createdTotal = 0
+        var surfaceTotal = 0
         config.tasks.forEach { task ->
             val stainSurfaces = surfacesForZone(task.zone, surface)
-            val countPerSurface = task.targetCount / stainSurfaces.size.coerceAtLeast(1)
-            val material = materialFor(task.stainType)
+            surfaceTotal += stainSurfaces.size
+            // 按面积分配数量：桌下这类补充表面也能拿到合理的污渍数量
+            val totalArea = stainSurfaces
+                .sumOf { (it.bounds.x * it.bounds.y).toDouble() }
+                .toFloat()
+                .coerceAtLeast(1f)
 
             stainSurfaces.forEach { stainSurface ->
+                val area = stainSurface.bounds.x * stainSurface.bounds.y
+                val countPerSurface = (task.targetCount * (area / totalArea)).toInt().coerceAtLeast(1)
+
                 val created = spawnStainsOnSurface(
                     stainSurface = stainSurface,
                     stainType = task.stainType,
-                    material = material,
                     requestedCount = countPerSurface,
                     hmdPosition = hmdPosition,
                     startOffset = createdTotal,
                     stainMeshes = stainMeshes,
                 )
                 createdTotal += created
+                Log.i(
+                    "DirtManager",
+                    "surface zone=${stainSurface.zone.id} area=${"%.1f".format(area)}m2 " +
+                        "request=$countPerSurface created=$created",
+                )
             }
         }
+        Log.i(
+            "DirtManager",
+            "spawn ${config.tasks.size} task(s) -> $createdTotal stains on $surfaceTotal surface(s)",
+        )
     }
 
     /**
@@ -206,25 +232,25 @@ object DirtManager {
     ) {
         reset()
 
-        val stainSurface = StainSurface(
-            position = surface.position,
-            rotation = surface.rotation,
-            bounds = surface.bounds,
-            zone = CleaningZone.FLOOR,
-        )
+        val stainSurfaces = surfacesForZone(CleaningZone.FLOOR, surface)
+        val totalArea = stainSurfaces
+            .sumOf { (it.bounds.x * it.bounds.y).toDouble() }
+            .toFloat()
+            .coerceAtLeast(1f)
 
-        val area = (surface.bounds.x * surface.bounds.y).coerceAtLeast(1f)
-        val estimated = (area / 0.06f).toInt().coerceAtLeast(6)
-        val requestedCount = estimated.coerceAtMost(maxStainPieces())
+        stainSurfaces.forEach { stainSurface ->
+            val area = stainSurface.bounds.x * stainSurface.bounds.y
+            val estimated = (totalArea / 0.06f * (area / totalArea)).toInt().coerceAtLeast(4)
+            val requestedCount = estimated.coerceAtMost(maxStainPieces())
 
-        spawnStainsOnSurface(
-            stainSurface = stainSurface,
-            stainType = StainType.CONFETTI,
-            material = materialFor(StainType.CONFETTI),
-            requestedCount = requestedCount,
-            hmdPosition = hmdPosition,
-            stainMeshes = stainMeshes,
-        )
+            spawnStainsOnSurface(
+                stainSurface = stainSurface,
+                stainType = StainType.CONFETTI,
+                requestedCount = requestedCount,
+                hmdPosition = hmdPosition,
+                stainMeshes = stainMeshes,
+            )
+        }
     }
 
     /**
@@ -236,7 +262,6 @@ object DirtManager {
     private suspend fun spawnStainsOnSurface(
         stainSurface: StainSurface,
         stainType: StainType,
-        material: PhysicallyBasedMaterial,
         requestedCount: Int,
         hmdPosition: Vector3,
         startOffset: Int = 0,
@@ -300,7 +325,9 @@ object DirtManager {
             }
 
             val mesh = tripomesh ?: leafMesh ?: if (dist < LOD_DISTANCE) nearMesh else farMesh
-            val pieceMaterial = leafMaterial ?: material
+            // 每处污渍使用自己的材质实例与配色：彩带取随机派对色，
+            // 其余类型使用各自的固有色，避免所有污渍看起来是同一个颜色。
+            val pieceMaterial = leafMaterial ?: materialFor(stainType, random)
 
             // 随机大小，避免每个污渍完全一致
             val scale = 0.85f + random.nextFloat() * 0.35f
@@ -395,6 +422,11 @@ object DirtManager {
             )
             if (isInsideFurniture(world)) return@repeat
 
+            // 桌下表面与主地面重叠的部分不再重复生成，避免同一位置出现两处污渍
+            stainSurface.avoidRect?.let { rect ->
+                if (rect.contains(world.x, world.z)) return@repeat
+            }
+
             val height = when {
                 stainSurface.isVertical -> 0f
                 stainType == StainType.MUD -> MUD_SIZE / 2f
@@ -412,7 +444,37 @@ object DirtManager {
     }
 
     /**
+     * 主地面表面在世界坐标下的 XZ 轴对齐包围盒。
+     */
+    private fun worldRectOf(surface: FloorSurface): XZRect {
+        val halfW = surface.bounds.x / 2f
+        val halfD = surface.bounds.y / 2f
+        var minX = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var minZ = Float.MAX_VALUE
+        var maxZ = -Float.MAX_VALUE
+        listOf(
+            Vector3(-halfW, 0f, -halfD),
+            Vector3(halfW, 0f, -halfD),
+            Vector3(halfW, 0f, halfD),
+            Vector3(-halfW, 0f, halfD),
+        ).forEach { local ->
+            val world = surface.position + surface.rotation.rotateVector(local)
+            if (world.x < minX) minX = world.x
+            if (world.x > maxX) maxX = world.x
+            if (world.z < minZ) minZ = world.z
+            if (world.z > maxZ) maxZ = world.z
+        }
+        return XZRect(minX, minZ, maxX, maxZ)
+    }
+
+    /**
      * 判断世界坐标是否落在家具网格内部。
+     *
+     * 规则：
+     * - 点在家具顶面之上（例如桌面上的污渍）不算在家具内部；
+     * - 桌子/椅子下方是开放空间，允许放置地面污渍（弯腰时能清洁桌下）；
+     * - 沙发、柜子、床等"实心到地面"的家具仍然排除内部点位。
      */
     private fun isInsideFurniture(worldPos: Vector3): Boolean {
         return RoomSurfaceManager.getAllFurnitureMeshes().any { anchor ->
@@ -423,16 +485,37 @@ object DirtManager {
             val halfZ = size.z / 2f
             val dx = worldPos.x - center.x
             val dz = worldPos.z - center.z
-            abs(dx) < halfX && abs(dz) < halfZ && worldPos.y > center.y - 0.2f &&
-                worldPos.y < center.y + size.y + 0.2f
+            if (!(abs(dx) < halfX && abs(dz) < halfZ)) return@any false
+
+            val topY = center.y + size.y / 2f
+            // 家具顶面之上（例如桌面上的污渍）不算在家具内部
+            if (worldPos.y > topY - 0.03f) return@any false
+
+            // 桌下是开放空间，允许地面污渍
+            if (anchor.semantics.any {
+                    it == SemanticLabelType.TABLE || it == SemanticLabelType.CHAIR
+                }
+            ) {
+                return@any false
+            }
+
+            worldPos.y > center.y - 0.2f && worldPos.y < topY
         }
     }
 
     /**
      * 清洁 [position] 周围 [radius] 范围内的污渍。
-     * 返回本次清洁掉的数量，并更新连击计数。
+     *
+     * @param onCollected 污渍被清走时的回调（例如把污渍"吸"到吸尘器上）。
+     *        传入回调后污渍实体由回调接管，不再播放缩小消失动画；
+     *        不传则沿用原有的缩小消失表现。
+     * @return 本次清洁掉的数量，并更新连击计数。
      */
-    fun cleanAt(position: Vector3, radius: Float = CLEAN_RADIUS): Int {
+    fun cleanAt(
+        position: Vector3,
+        radius: Float = CLEAN_RADIUS,
+        onCollected: ((entity: Entity, worldPos: Vector3) -> Unit)? = null,
+    ): Int {
         var cleaned = 0
         val radiusSq = radius * radius
         val centerKey = worldPosToGridKey(position)
@@ -452,7 +535,11 @@ object DirtManager {
                     if (inRange) {
                         FeedbackManager.playCleanSuccess(piece.worldPos)
                         FeedbackManager.playSparkle(piece.worldPos, sparkleColorFor(piece.entity))
-                        FeedbackManager.fadeOutEntity(piece.entity)
+                        if (onCollected != null) {
+                            onCollected(piece.entity, piece.worldPos)
+                        } else {
+                            FeedbackManager.fadeOutEntity(piece.entity)
+                        }
                         iterator.remove()
                         stainPieces.remove(piece)
                         cleaned++
@@ -625,14 +712,35 @@ object DirtManager {
      * 根据 [zone] 获取合适的污渍表面。
      */
     private fun surfacesForZone(zone: CleaningZone, floorSurface: FloorSurface): List<StainSurface> = when (zone) {
-        CleaningZone.FLOOR -> listOf(
-            StainSurface(
-                position = floorSurface.position,
-                rotation = floorSurface.rotation,
-                bounds = floorSurface.bounds,
-                zone = CleaningZone.FLOOR,
-            ),
-        )
+        CleaningZone.FLOOR -> {
+            val surfaces = mutableListOf(
+                StainSurface(
+                    position = floorSurface.position,
+                    rotation = floorSurface.rotation,
+                    bounds = floorSurface.bounds,
+                    zone = CleaningZone.FLOOR,
+                ),
+            )
+            // 桌下也要有污渍：真实扫描出的地面矩形往往只覆盖房间的一小块，
+            // 用户弯腰看桌子底下时如果只有桌子的框架会非常突兀，
+            // 因此为每张桌子额外生成一块"桌下地面"表面。
+            val floorRect = worldRectOf(floorSurface)
+            RoomSurfaceManager.tableLikeMeshes().forEach { table ->
+                val size = table.boundingBoxSize
+                if (size.x < 0.25f || size.z < 0.25f) return@forEach
+                val center = table.transform.position
+                surfaces.add(
+                    StainSurface(
+                        position = Vector3(center.x, RoomSurfaceManager.currentFloorY(), center.z),
+                        rotation = table.transform.rotation.toQuat(),
+                        bounds = Vector2(size.x, size.z),
+                        zone = CleaningZone.FLOOR,
+                        avoidRect = floorRect,
+                    ),
+                )
+            }
+            surfaces
+        }
         CleaningZone.TABLE -> {
             val tables = RoomSurfaceManager.getFurnitureMeshes(SemanticLabelType.TABLE)
             if (tables.isNotEmpty()) {
@@ -710,15 +818,39 @@ object DirtManager {
         }
     }
 
-    private fun materialFor(stainType: StainType): PhysicallyBasedMaterial {
-        return stainMaterials.getOrPut(stainType) {
-            val baseColor = stainBaseColors[stainType] ?: partyColors.first()
-            PhysicallyBasedMaterial.create().apply {
-                setBaseColor(baseColor)
-                setOpacity(baseColor.alpha.coerceIn(0.3f, 1.0f))
-
-            }
+    /**
+     * 为某处污渍创建材质。
+     *
+     * 每处污渍使用独立材质实例，这样即使同类型污渍也可以有不同颜色：
+     * - 彩带：随机取一种派对色，呈现真实的彩带缤纷感
+     * - 落叶：偏暖的枯叶色（不同实例略有深浅差异）
+     * - 泥巴：深褐色
+     * - 猫毛：灰白色
+     */
+    private fun materialFor(stainType: StainType, random: Random): PhysicallyBasedMaterial {
+        val baseColor = when (stainType) {
+            StainType.CONFETTI -> partyColors[random.nextInt(partyColors.size)]
+            StainType.LEAVES -> vary(LEAF_COLOR, random)
+            StainType.MUD -> vary(MUD_COLOR, random)
+            StainType.CAT_HAIR -> vary(CAT_HAIR_COLOR, random)
         }
+        return PhysicallyBasedMaterial.create().apply {
+            setBaseColor(baseColor)
+            setOpacity(baseColor.alpha.coerceIn(0.3f, 1.0f))
+        }
+    }
+
+    /**
+     * 在基准色上做轻微明暗扰动，让同类污渍不显得完全一致。
+     */
+    private fun vary(base: Color4, random: Random): Color4 {
+        val factor = 0.85f + random.nextFloat() * 0.30f
+        return Color4(
+            (base.red * factor).coerceIn(0f, 1f),
+            (base.green * factor).coerceIn(0f, 1f),
+            (base.blue * factor).coerceIn(0f, 1f),
+            base.alpha,
+        )
     }
 
     private fun meshSpecsFor(stainType: StainType): MeshSpecs = when (stainType) {

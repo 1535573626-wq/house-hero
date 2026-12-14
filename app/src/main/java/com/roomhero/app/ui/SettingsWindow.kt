@@ -70,6 +70,14 @@ fun WindowContainerScope.SettingsWindow(
                 )
             }
 
+            // 面板跟随视线开关
+            SettingRow(label = "面板跟随视线") {
+                Switch(
+                    checked = settings.gazeFollowPanels,
+                    onCheckedChange = { SettingsManager.setGazeFollowPanels(it) },
+                )
+            }
+
             // 粒子密度选择
             Text(text = "粒子密度", fontSize = 24.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

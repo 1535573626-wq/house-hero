@@ -13,7 +13,9 @@ import com.roomhero.app.ui.AchievementWindow
 import com.roomhero.app.ui.CharacterSelectWindow
 import com.roomhero.app.ui.FurnitureLibraryWindow
 import com.roomhero.app.ui.GameHUDWindow
+import com.roomhero.app.ui.GazeFollowingPanel
 import com.roomhero.app.ui.HelpWindow
+import com.roomhero.app.ui.PanelSizes
 import com.roomhero.app.ui.ProfileWindow
 import com.roomhero.app.ui.SettingsWindow
 import com.roomhero.app.ui.TransitionWindow
@@ -29,6 +31,7 @@ fun mainApp(scope: SpatialAppScope) =
         }
 
         // 悬浮 HUD / 菜单窗口：支持手追踪交互，Playing 阶段内嵌圆形计时器
+        // 所有面板都用 GazeFollowingPanel 包裹，使 UI 跟随用户视线而不是固定在原地
         WindowContainer(
             id = "HUD",
             form = Form.Planar,
@@ -36,7 +39,9 @@ fun mainApp(scope: SpatialAppScope) =
             enableMaterialBackground = false,
         ) {
             PicoTheme {
-                GameHUDWindow()
+                GazeFollowingPanel(size = PanelSizes.Hud) {
+                    GameHUDWindow()
+                }
             }
         }
 
@@ -46,7 +51,9 @@ fun mainApp(scope: SpatialAppScope) =
             defaultSize = WindowContainerSize(width = 880.dp, height = 600.dp),
         ) {
             PicoTheme {
-                CharacterSelectWindow()
+                GazeFollowingPanel(size = PanelSizes.CharacterSelect) {
+                    CharacterSelectWindow()
+                }
             }
         }
 
@@ -56,7 +63,9 @@ fun mainApp(scope: SpatialAppScope) =
             defaultSize = WindowContainerSize(width = 560.dp, height = 720.dp),
         ) {
             PicoTheme {
-                AchievementWindow()
+                GazeFollowingPanel(size = PanelSizes.Achievements) {
+                    AchievementWindow()
+                }
             }
         }
 
@@ -66,7 +75,9 @@ fun mainApp(scope: SpatialAppScope) =
             defaultSize = WindowContainerSize(width = 640.dp, height = 760.dp),
         ) {
             PicoTheme {
-                HelpWindow()
+                GazeFollowingPanel(size = PanelSizes.Help) {
+                    HelpWindow()
+                }
             }
         }
 
@@ -76,7 +87,9 @@ fun mainApp(scope: SpatialAppScope) =
             defaultSize = WindowContainerSize(width = 560.dp, height = 720.dp),
         ) {
             PicoTheme {
-                SettingsWindow()
+                GazeFollowingPanel(size = PanelSizes.Settings) {
+                    SettingsWindow()
+                }
             }
         }
 
@@ -86,7 +99,9 @@ fun mainApp(scope: SpatialAppScope) =
             defaultSize = WindowContainerSize(width = 680.dp, height = 820.dp),
         ) {
             PicoTheme {
-                ProfileWindow()
+                GazeFollowingPanel(size = PanelSizes.Profile) {
+                    ProfileWindow()
+                }
             }
         }
 
@@ -96,7 +111,9 @@ fun mainApp(scope: SpatialAppScope) =
             defaultSize = WindowContainerSize(width = 640.dp, height = 600.dp),
         ) {
             PicoTheme {
-                FurnitureLibraryWindow()
+                GazeFollowingPanel(size = PanelSizes.FurnitureLibrary) {
+                    FurnitureLibraryWindow()
+                }
             }
         }
 
@@ -106,7 +123,9 @@ fun mainApp(scope: SpatialAppScope) =
             defaultSize = WindowContainerSize(width = 880.dp, height = 520.dp),
         ) {
             PicoTheme {
-                WelcomeWindow()
+                GazeFollowingPanel(size = PanelSizes.Welcome) {
+                    WelcomeWindow()
+                }
             }
         }
 
@@ -116,7 +135,9 @@ fun mainApp(scope: SpatialAppScope) =
             defaultSize = WindowContainerSize(width = 520.dp, height = 360.dp),
         ) {
             PicoTheme {
-                TransitionWindow()
+                GazeFollowingPanel(size = PanelSizes.Transition) {
+                    TransitionWindow()
+                }
             }
         }
     }
