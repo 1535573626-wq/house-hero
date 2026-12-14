@@ -16,8 +16,13 @@ val tripApiToken: String = localProperties.getProperty("TRIPO_API_TOKEN", "").if
     // 支持不把 key 贴进对话：把 token 写在 /tmp/tripo_token.txt，构建时会自动注入 BuildConfig
     val tmpTokenFile = file("/tmp/tripo_token.txt")
     if (tmpTokenFile.exists()) tmpTokenFile.readText().trim() else ""
+}.ifBlank {
+    // CI 环境通过环境变量注入（GitHub Actions secrets → env）
+    System.getenv("TRIPO_API_TOKEN").orEmpty()
 }
-val tripApiEndpoint: String = localProperties.getProperty("TRIPO_API_ENDPOINT", "https://openapi.tripo3d.ai/v3")
+val tripApiEndpoint: String = localProperties.getProperty("TRIPO_API_ENDPOINT", "").ifBlank {
+    System.getenv("TRIPO_API_ENDPOINT").orEmpty()
+}.ifBlank { "https://openapi.tripo3d.ai/v3" }
 
 android {
     namespace = "com.roomhero.app"
