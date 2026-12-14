@@ -75,24 +75,6 @@ object VacuumManager {
     /** 工具模型实体（切换工具时会被替换）。 */
     private var visualEntity: Entity? = null
 
-    /** 已吸附污渍的挂载节点（挂在 root 下，随工具一起移动）。 */
-    private var debrisHolder: Entity? = null
-
-    /** 工具当前的世界位置（root 的 transform）。 */
-    var toolPosition: Vector3 = Vector3(0f, 0f, 0f)
-        private set
-
-    /** 工具当前的世界旋转（root 的 transform）。 */
-    var toolQuaternion: com.pico.spatial.core.math.Quat = com.pico.spatial.core.math.Quat.identity()
-        private set
-
-    /**
-     * 已吸附污渍的挂载节点。
-     *
-     * 污渍被吸走后挂到这里，会跟着吸尘器一起移动（"污渍堆在吸尘器上"）。
-     */
-    fun debrisHolder(): Entity? = debrisHolder
-
     fun currentTool(): CleaningTool = currentTool
 
     /**
@@ -105,11 +87,6 @@ object VacuumManager {
         val visual = createToolVisual(tool)
         visualEntity = visual
         root.addChild(visual)
-
-        // 污渍挂载节点：独立于工具模型，切换工具时不会被销毁
-        val holder = Entity()
-        debrisHolder = holder
-        root.addChild(holder)
 
         hmdProvider = HMDTrackingProvider().apply { start() }
         controllerProvider = ControllerTrackingProvider().apply { start() }
@@ -128,7 +105,7 @@ object VacuumManager {
     fun switchTool(tool: CleaningTool) {
         if (tool == currentTool) return
         currentTool = tool
-        // 只替换工具模型，已吸附的污渍保留在 debrisHolder 上
+        // 只替换工具模型
         visualEntity?.destroy()
         val visual = createToolVisual(tool)
         visualEntity = visual
@@ -214,7 +191,6 @@ object VacuumManager {
 
         root.getChildren().forEach { it.destroy() }
         visualEntity = null
-        debrisHolder = null
     }
 
     private fun updatePosition() {
@@ -242,8 +218,6 @@ object VacuumManager {
             quaternion = displayRotation
             scaleVector = Vector3(1f)
         }
-        toolPosition = visualPosition
-        toolQuaternion = displayRotation
 
         // 判定：清洁光标取"视线与地面的交点"，实现看哪清哪
         currentPosition = groundCursor(hmdPose.position, forward)

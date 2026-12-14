@@ -38,7 +38,6 @@ import com.roomhero.app.manager.RoomSurfaceManager
 import com.roomhero.app.manager.ScanEffectManager
 import com.roomhero.app.manager.SpatialPermissionManager
 import com.roomhero.app.manager.StainAssetManager
-import com.roomhero.app.manager.StainCollector
 import com.roomhero.app.manager.VacuumManager
 import com.roomhero.app.manager.VacuumTrailManager
 import com.roomhero.app.viewmodel.AppMode
@@ -262,14 +261,12 @@ private fun CleanModeStage() {
             FeedbackManager.updateAnimations(AnimationDt)
             RewardManager.update(AnimationDt)
             VacuumTrailManager.update(AnimationDt)
-            StainCollector.update(AnimationDt)
         },
         initial = { content, _ ->
             content.addEntity(DirtManager.root)
             content.addEntity(VacuumManager.root)
             content.addEntity(VacuumTrailManager.root)
             content.addEntity(RewardManager.root)
-            content.addEntity(StainCollector.root)
 
             // 若已从 Welcome Space 完成配置（phase 为 Ready 或更后），则跳过配置等待。
             if (GameStateManager.gameState.value.phase == GamePhase.Config) {
@@ -323,13 +320,14 @@ private fun CleanModeStage() {
                             // 更新清洁指引：把最近的污渍标记出来，告诉用户对准哪里
                             DirtManager.updateGuide(vacuumPos)
 
+                            // 渐进式清洁：工具必须持续作用在同一处污渍上才会清干净，
+                            // 因此这里传入本帧的时间步长，让进度按"停留时间"累积。
                             val cleaned = DirtManager.cleanAt(
                                 vacuumPos,
                                 radius = 0.32f,
-                            ) { entity, worldPos ->
-                                // 污渍被"吸"到收集目标上（吸尘器或锚定在房间里的收集桶）
-                                StainCollector.collect(entity, worldPos)
-                            }
+                                tool = VacuumManager.currentTool(),
+                                dtSeconds = 0.05f,
+                            )
                             if (cleaned > 0) {
                                 val combo = DirtManager.currentCombo()
                                 val scorePerStain = 10 + (combo - 1) * 3
@@ -339,6 +337,8 @@ private fun CleanModeStage() {
                                     GameStateManager.finishGame()
                                 }
                             }
+                            // 整体清洁度（含正在清洁中的部分进度）
+                            GameStateManager.setCleanPercent(DirtManager.cleanlinessPercent())
                         }
                         delay(50)
                     }
@@ -393,7 +393,6 @@ private fun CleanModeStage() {
             VacuumTrailManager.reset()
             HandTrackingManager.stop()
             RewardManager.reset()
-            StainCollector.reset()
             RoomSurfaceManager.stop()
         }
     )

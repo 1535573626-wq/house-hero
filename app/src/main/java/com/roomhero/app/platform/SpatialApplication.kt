@@ -32,4 +32,10 @@ class SpatialApplication : Application() {
         AppFlowController.onAppStart()
         launch(::mainApp)
     }
+
+    override fun onTerminate() {
+        super.onTerminate()
+        // 释放共享的 Tripo 网格（已转为全局资源，需要显式关闭）
+        TripoClient.releaseAssetMeshes()
+    }
 }

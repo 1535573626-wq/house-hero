@@ -7,6 +7,7 @@ import com.roomhero.app.model.CleaningZone
 import com.roomhero.app.model.StainType
 import com.roomhero.app.model.defaultStain
 import com.roomhero.app.model.defaultTool
+import com.roomhero.app.model.nominalTargetCount
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -96,11 +97,5 @@ object CleaningTaskManager {
         _config.value = CleaningConfig()
     }
 
-    private fun defaultTargetCount(zone: CleaningZone): Int = when (zone) {
-        CleaningZone.FLOOR -> 30
-        CleaningZone.SOFA -> 8
-        CleaningZone.TABLE -> 12
-        CleaningZone.GLASS -> 6
-        CleaningZone.WALL -> 10
-    }
+    private fun defaultTargetCount(zone: CleaningZone): Int = zone.nominalTargetCount()
 }

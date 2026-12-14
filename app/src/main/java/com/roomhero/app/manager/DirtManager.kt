@@ -16,18 +16,45 @@ import com.pico.spatial.sense.base.SemanticLabelType
 import com.roomhero.app.model.CleaningConfig
 import com.roomhero.app.model.CleaningTool
 import com.roomhero.app.model.CleaningZone
+import com.roomhero.app.model.StainScaling
 import com.roomhero.app.model.StainType
+import com.roomhero.app.model.nominalTargetCount
 import kotlin.math.abs
 import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.yield
 
-private const val MAX_STAIN_PIECES = 120
-private const val DEMO_MAX_STAIN_PIECES = 30
+// ---------------------------------------------------------------------------
+// 规模与判定（参考 Steam 同类 VR/模拟清洁游戏的设计原则自行标定）
+//
+// 规模：不用固定"每处污渍占多少面积"，而是按「每平方米可清洁面上的污渍数量」
+// 的密度区间换算，并让密度随房间面积自适应——小房间偏密、大房间偏疏，
+// 既保证小房间也有足够可玩的内容，又不会让大房间的污渍数量失控。
+// 具体换算规则见 [com.roomhero.app.model.StainScaling]（纯逻辑，便于单元测试）。
+//
+// 判定：污渍是**连续量**而不是开关——工具必须持续作用在同一处污渍上，
+// 进度才会累积；移开后进度缓慢衰减。
+// ---------------------------------------------------------------------------
+
+/** 单局污渍数量上限（性能护栏）。 */
+private const val MAX_STAIN_PIECES = 160
+private const val DEMO_MAX_STAIN_PIECES = 40
 private const val GRID_CELL_SIZE = 0.35f
 private const val CLEAN_RADIUS = 0.18f
 private const val LOD_DISTANCE = 1.5f
+
+/** 判定阈值：进度达到该值才算清洁完成（留一点余量，避免反复清理同一处）。 */
+private const val CLEAN_THRESHOLD = 0.9f
+
+/** 清洁一处污渍的基准耗时（秒），难度会再按污渍类型缩放。 */
+private const val CLEAN_SECONDS_PER_STAIN = 3.0f
+
+/** 离开后污渍进度的衰减速度（每秒），避免"点一下就攒满"。 */
+private const val CLEAN_PROGRESS_DECAY = 0.12f
+
+/** 单个表面上的污渍数量下限。 */
+private const val MIN_PER_SURFACE_STAINS = 2
 
 /** 当前允许的最大污渍数量，受 Emulator 演示模式影响。 */
 private fun maxStainPieces(): Int =
@@ -64,6 +91,9 @@ private const val CAT_HAIR_SIZE = 0.06f
  * @param worldPos 世界坐标
  * @param gridKey 空间分区网格键
  * @param use3dDistance 是否使用 3D 距离检测（墙面/玻璃等垂直表面用 true）
+ * @param baseScale 实体初始缩放（清洁时按进度逐渐缩小，作为"正在被清理"的视觉反馈）
+ * @param difficulty 清洁难度系数，越大需要停留清洁的时间越长
+ * @param progress 当前清洁进度（0~1），达到阈值后污渍消失
  */
 private data class StainPiece(
     val entity: Entity,
@@ -72,6 +102,9 @@ private data class StainPiece(
     val stainType: StainType,
     val zone: CleaningZone = CleaningZone.FLOOR,
     val use3dDistance: Boolean = false,
+    val baseScale: Float = 1f,
+    val difficulty: Float = 1f,
+    var progress: Float = 0f,
 )
 
 /**
@@ -113,6 +146,17 @@ object DirtManager {
     private val stainPieces = mutableListOf<StainPiece>()
     private val stainGrid = mutableMapOf<Pair<Int, Int>, MutableList<StainPiece>>()
     private val surfaceParents = mutableListOf<Entity>()
+
+    /** 本局生成的污渍总数，用于计算整体清洁度与完成率。 */
+    private var totalSpawned = 0
+
+    /** 本局已彻底清除的污渍数。 */
+    private var cleanedTotal = 0
+
+    private val _remainingCount = MutableStateFlow(0)
+
+    /** 剩余污渍数量（供 UI 订阅）。 */
+    val remainingCountFlow: StateFlow<Int> = _remainingCount
 
     private const val CLEAN_COMBO_TIMEOUT_MS = 2000L
     private const val BASE_CLEAN_SCORE = 10
@@ -193,9 +237,20 @@ object DirtManager {
                 .toFloat()
                 .coerceAtLeast(1f)
 
+            // 规模：不是固定"每处多少面积"，而是按可清洁面积换算污渍密度。
+            // 用户设定的 targetCount 作为"相对标准房间的密度倍率"参与计算，
+            // 这样小房间不会被塞爆、大房间也不会少到没内容可清。
+            val desiredTotal = StainScaling.targetCountFor(
+                area = totalArea,
+                requestedCount = task.targetCount,
+                nominalCount = task.zone.nominalTargetCount(),
+                maxCount = maxStainPieces(),
+            )
+
             stainSurfaces.forEach { stainSurface ->
                 val area = stainSurface.bounds.x * stainSurface.bounds.y
-                val countPerSurface = (task.targetCount * (area / totalArea)).toInt().coerceAtLeast(1)
+                val countPerSurface =
+                    ((desiredTotal * (area / totalArea)).toInt()).coerceAtLeast(1)
 
                 val created = spawnStainsOnSurface(
                     stainSurface = stainSurface,
@@ -213,6 +268,8 @@ object DirtManager {
                 )
             }
         }
+        totalSpawned = createdTotal
+        _remainingCount.value = createdTotal
         Log.i(
             "DirtManager",
             "spawn ${config.tasks.size} task(s) -> $createdTotal stains on $surfaceTotal surface(s)",
@@ -222,8 +279,8 @@ object DirtManager {
     /**
      * 在 [surface] 上随机散落彩带（无配置时的默认行为）。
      *
-     * 数量按面积估算（每处约 0.06 平方米），再做上限裁剪；
-     * 位置由随机散布算法决定，不再是规则网格。
+     * 数量按「可清洁面积 × 污渍密度」估算，密度随房间面积自适应，
+     * 再做上下限与总量裁剪；位置由随机散布算法决定，不再是规则网格。
      */
     suspend fun spawnDirtGrid(
         surface: FloorSurface,
@@ -238,12 +295,18 @@ object DirtManager {
             .toFloat()
             .coerceAtLeast(1f)
 
+        val density = StainScaling.densityForArea(totalArea)
+        val desiredTotal = (totalArea * density)
+            .toInt()
+            .coerceIn(StainScaling.MIN_STAIN_COUNT, maxStainPieces())
+
+        var createdTotal = 0
         stainSurfaces.forEach { stainSurface ->
             val area = stainSurface.bounds.x * stainSurface.bounds.y
-            val estimated = (totalArea / 0.06f * (area / totalArea)).toInt().coerceAtLeast(4)
-            val requestedCount = estimated.coerceAtMost(maxStainPieces())
+            val requestedCount =
+                ((desiredTotal * (area / totalArea)).toInt()).coerceAtLeast(MIN_PER_SURFACE_STAINS)
 
-            spawnStainsOnSurface(
+            createdTotal += spawnStainsOnSurface(
                 stainSurface = stainSurface,
                 stainType = StainType.CONFETTI,
                 requestedCount = requestedCount,
@@ -251,6 +314,13 @@ object DirtManager {
                 stainMeshes = stainMeshes,
             )
         }
+        totalSpawned = createdTotal
+        _remainingCount.value = createdTotal
+        Log.i(
+            "DirtManager",
+            "spawn default confetti -> $createdTotal stains (area=${"%.1f".format(totalArea)}m2 " +
+                "density=${"%.2f".format(density)}/m2)",
+        )
     }
 
     /**
@@ -350,6 +420,8 @@ object DirtManager {
                 stainType = stainType,
                 zone = stainSurface.zone,
                 use3dDistance = stainSurface.isVertical,
+                baseScale = scale,
+                difficulty = difficultyFor(stainType),
             )
             stainPieces.add(piece)
             stainGrid.getOrPut(gridKey) { mutableListOf() }.add(piece)
@@ -506,20 +578,29 @@ object DirtManager {
     /**
      * 清洁 [position] 周围 [radius] 范围内的污渍。
      *
-     * @param onCollected 污渍被清走时的回调（例如把污渍"吸"到吸尘器上）。
-     *        传入回调后污渍实体由回调接管，不再播放缩小消失动画；
-     *        不传则沿用原有的缩小消失表现。
-     * @return 本次清洁掉的数量，并更新连击计数。
+     * 判定方式参考 Steam 同类清洁游戏：**污渍不是一个"碰到就没"的开关，
+     * 而是一个连续量**——工具必须持续作用在同一处污渍上，进度才会累积；
+     * 移开视线后进度会缓慢衰减，避免"点一下就攒满"。
+     *
+     * 清洁进度达到阈值后污渍才会消失（消失即"被吸走"，不做堆积）。
+     *
+     * @param dtSeconds 本次作用时长（秒），用于把进度换算成"停留时间"
+     * @return 本次**彻底清除**的污渍数量，并更新连击计数。
      */
     fun cleanAt(
         position: Vector3,
         radius: Float = CLEAN_RADIUS,
-        onCollected: ((entity: Entity, worldPos: Vector3) -> Unit)? = null,
+        tool: CleaningTool = CleaningTool.VACUUM,
+        dtSeconds: Float = 0f,
     ): Int {
         var cleaned = 0
         val radiusSq = radius * radius
         val centerKey = worldPosToGridKey(position)
+        val toolPower = toolPowerFor(tool)
+        // 本次正在被作用的污渍：只有它们不参与衰减
+        val touched = HashSet<StainPiece>()
 
+        // 1) 范围内的污渍累积进度
         for (dx in -1..1) {
             for (dz in -1..1) {
                 val key = Pair(centerKey.first + dx, centerKey.second + dz)
@@ -527,23 +608,48 @@ object DirtManager {
                 val iterator = cell.iterator()
                 while (iterator.hasNext()) {
                     val piece = iterator.next()
-                    val inRange = if (piece.use3dDistance) {
-                        distance3dSq(piece.worldPos, position) <= radiusSq
+                    val distSq = if (piece.use3dDistance) {
+                        distance3dSq(piece.worldPos, position)
                     } else {
-                        horizontalDistanceSq(piece.worldPos, position) <= radiusSq
+                        horizontalDistanceSq(piece.worldPos, position)
                     }
-                    if (inRange) {
+                    if (distSq > radiusSq) continue
+
+                    touched.add(piece)
+
+                    // 距离衰减：越靠近中心，清洁效率越高
+                    val dist = kotlin.math.sqrt(distSq)
+                    val falloff = (1f - dist / radius).coerceIn(0.15f, 1f)
+                    // 工具不匹配时效率大幅下降（但不完全无效，避免卡死）
+                    val typePower = if (piece.stainType.requiredTool == tool) 1f else 0.45f
+                    val rate = toolPower * typePower * falloff /
+                        (CLEAN_SECONDS_PER_STAIN * piece.difficulty)
+
+                    piece.progress = (piece.progress + dtSeconds * rate).coerceIn(0f, 1f)
+                    applyProgressVisual(piece)
+
+                    if (piece.progress >= CLEAN_THRESHOLD) {
+                        // 被吸走的污渍直接消失，不在吸尘器上堆积
                         FeedbackManager.playCleanSuccess(piece.worldPos)
                         FeedbackManager.playSparkle(piece.worldPos, sparkleColorFor(piece.entity))
-                        if (onCollected != null) {
-                            onCollected(piece.entity, piece.worldPos)
-                        } else {
-                            FeedbackManager.fadeOutEntity(piece.entity)
-                        }
+                        FeedbackManager.fadeOutEntity(piece.entity)
                         iterator.remove()
                         stainPieces.remove(piece)
+                        touched.remove(piece)
                         cleaned++
+                        cleanedTotal++
                     }
+                }
+            }
+        }
+
+        // 2) 没有被作用的污渍进度缓慢衰减（移开视线后进度会慢慢退去）
+        if (dtSeconds > 0f && stainPieces.isNotEmpty()) {
+            val decay = CLEAN_PROGRESS_DECAY * dtSeconds
+            stainPieces.forEach { piece ->
+                if (piece.progress > 0f && piece !in touched) {
+                    piece.progress = (piece.progress - decay).coerceAtLeast(0f)
+                    applyProgressVisual(piece)
                 }
             }
         }
@@ -553,9 +659,39 @@ object DirtManager {
             if (now - lastCleanTime > CLEAN_COMBO_TIMEOUT_MS) comboCount = 0
             comboCount += cleaned
             lastCleanTime = now
+            _remainingCount.value = stainPieces.size
         }
 
         return cleaned
+    }
+
+    /**
+     * 按清洁进度缩放污渍实体：进度越高污渍越小，给用户"正在被清掉"的直观反馈。
+     */
+    private fun applyProgressVisual(piece: StainPiece) {
+        val shrink = (1f - 0.65f * piece.progress).coerceAtLeast(0.35f)
+        val scale = piece.baseScale * shrink
+        piece.entity.components[TransformComponent::class.java]?.scaleVector =
+            Vector3(scale, scale, scale)
+    }
+
+    /**
+     * 工具的清洁效率系数。
+     */
+    private fun toolPowerFor(tool: CleaningTool): Float = when (tool) {
+        CleaningTool.VACUUM -> 1.0f
+        CleaningTool.MOP -> 1.1f
+        CleaningTool.CLOTH -> 0.8f
+    }
+
+    /**
+     * 污渍类型的清洁难度系数：越难清洁，停留时间越长。
+     */
+    private fun difficultyFor(stainType: StainType): Float = when (stainType) {
+        StainType.CONFETTI -> 1.0f
+        StainType.LEAVES -> 0.85f
+        StainType.MUD -> 1.5f
+        StainType.CAT_HAIR -> 1.25f
     }
 
     fun remainingCount(): Int = stainPieces.size
@@ -563,6 +699,20 @@ object DirtManager {
 
     /** 剩余污渍的世界坐标，用于小地图投影。 */
     fun remainingPositions(): List<Vector3> = stainPieces.map { it.worldPos }
+
+    /**
+     * 整体清洁度（0~100）：已彻底清除的污渍按 100% 计，
+     * 正在清理中的污渍按当前进度折算。
+     */
+    fun cleanlinessPercent(): Int {
+        if (totalSpawned <= 0) return 0
+        val accumulated = stainPieces.sumOf { it.progress.toDouble() }.toFloat()
+        val percent = ((cleanedTotal + accumulated) / totalSpawned * 100f).toInt()
+        return percent.coerceIn(0, 100)
+    }
+
+    /** 本局生成的污渍总数（用于结算时的完成率与评级）。 */
+    fun spawnedCount(): Int = totalSpawned
 
     /**
      * 最近污渍的指引信息。
@@ -703,6 +853,9 @@ object DirtManager {
         stainGrid.clear()
         surfaceParents.forEach { it.destroy() }
         surfaceParents.clear()
+        totalSpawned = 0
+        cleanedTotal = 0
+        _remainingCount.value = 0
         _guide.value = null
         guideMarker?.components[TransformComponent::class.java]?.scaleVector = Vector3(0f, 0f, 0f)
         resetCombo()

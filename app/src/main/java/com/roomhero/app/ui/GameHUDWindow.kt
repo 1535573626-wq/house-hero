@@ -57,8 +57,8 @@ import com.roomhero.app.manager.PerformanceManager
 import com.roomhero.app.manager.ProfileManager
 import com.roomhero.app.manager.RoomScanManager
 import com.roomhero.app.manager.SettingsManager
-import com.roomhero.app.manager.StainCollector
 import com.roomhero.app.manager.VacuumManager
+import com.roomhero.app.model.CleaningEvaluator
 import com.roomhero.app.ui.system.GlassPanel
 import com.roomhero.app.ui.system.GlowButton
 import com.roomhero.app.ui.system.MapTarget
@@ -174,10 +174,6 @@ fun WindowContainerScope.GameHUDWindow() {
                             onFinish = {
                                 // 结束清洁：结算并进入总结面板
                                 GameStateManager.finishGame()
-                            },
-                            onToggleBin = {
-                                // 锚定收集桶：放到当前视线落点，扫过的污渍会被吸进桶里
-                                StainCollector.toggleBin(VacuumManager.currentPosition)
                             },
                             onBackToLobby = backToLobby,
                         )
@@ -391,8 +387,9 @@ private fun ComboBadge(combo: Int, modifier: Modifier = Modifier) {
 
 @Composable
 private fun ToolCard(toolName: String, modifier: Modifier = Modifier) {
-    val binPlaced by StainCollector.binPlaced.collectAsState()
-    val collected by StainCollector.collectedCount.collectAsState()
+    val remaining by DirtManager.remainingCountFlow.collectAsState()
+    val gameState by GameStateManager.gameState.collectAsState()
+    val cleanPercent = gameState.cleanPercent
     GlassPanel(
         modifier = modifier.width(160.dp),
         glowColor = AppTheme.glowCyanDim,
@@ -412,16 +409,11 @@ private fun ToolCard(toolName: String, modifier: Modifier = Modifier) {
                 color = AppTheme.textPrimary,
             )
             Text(
-                text = if (binPlaced) "收集：收集桶" else "收集：吸尘器",
+                text = "剩余 $remaining 处",
                 fontSize = 14.sp,
-                color = if (binPlaced) AppTheme.warning else AppTheme.textSecondary,
+                color = AppTheme.textSecondary,
             )
-            Text(
-                text = "已吸附 $collected 处",
-                fontSize = 14.sp,
-                color = AppTheme.textMuted,
-            )
-            // 电量槽占位
+            // 整体清洁度进度条
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -434,7 +426,7 @@ private fun ToolCard(toolName: String, modifier: Modifier = Modifier) {
                         )
                         drawRoundRect(
                             color = AppTheme.glowCyan,
-                            size = Size(size.width * 0.7f, 6.dp.toPx()),
+                            size = Size(size.width * cleanPercent / 100f, 6.dp.toPx()),
                             cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx(), 3.dp.toPx()),
                         )
                     },
@@ -571,11 +563,9 @@ private fun PlayingPanel(
     total: Int,
     combo: Int,
     onFinish: () -> Unit,
-    onToggleBin: () -> Unit,
     onBackToLobby: () -> Unit,
 ) {
     val themeColor = AppTheme.primaryFor(mode)
-    val binPlaced by StainCollector.binPlaced.collectAsState()
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -632,13 +622,6 @@ private fun PlayingPanel(
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (mode == AppMode.Clean) {
-                GlowButton(
-                    text = if (binPlaced) "移除收集桶" else "放置收集桶",
-                    onClick = onToggleBin,
-                    accentColor = if (binPlaced) AppTheme.warning else themeColor,
-                )
-            }
             GlowButton(
                 text = "结束清洁",
                 onClick = onFinish,
@@ -717,6 +700,7 @@ private fun FinishedPanel(
     val calories by ProfileManager.currentSessionCalories.collectAsState()
     val muscles by ProfileManager.currentSessionMuscles.collectAsState()
     val themeColor = AppTheme.primaryFor(gameState.mode)
+    val grade = gameState.grade
 
     GlassPanel(
         modifier = Modifier.width(460.dp),
@@ -732,11 +716,27 @@ private fun FinishedPanel(
                 fontSize = 44.sp,
                 color = themeColor,
             )
+            if (grade != null) {
+                // 评级（参考 Steam 同类清洁游戏：完成率 + 用时的综合评定）
+                Text(
+                    text = "评级 ${grade.label} · ${grade.description}",
+                    fontSize = 28.sp,
+                    color = AppTheme.accentOrange,
+                )
+            }
             Text(
                 text = "${gameState.progressPercent}%  |  ${formatElapsed(gameState.elapsedSeconds)}",
                 fontSize = 28.sp,
                 color = AppTheme.textPrimary,
             )
+            if (gameState.mode == AppMode.Clean) {
+                val target = CleaningEvaluator.targetSeconds(gameState.totalTargets)
+                Text(
+                    text = "标准工时 ${formatElapsed(target)}",
+                    fontSize = 18.sp,
+                    color = AppTheme.textMuted,
+                )
+            }
             if (gameState.mode != AppMode.Furniture) {
                 Text(
                     text = "已清洁 ${gameState.completedTargets} / ${gameState.totalTargets} 处  |  得分 ${gameState.score}",

@@ -1,6 +1,8 @@
 package com.roomhero.app.viewmodel
 
 import com.roomhero.app.model.CleaningConfig
+import com.roomhero.app.model.CleaningGrade
+import com.roomhero.app.model.CleaningEvaluator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -48,11 +50,21 @@ data class GameState(
     val cleaningConfig: CleaningConfig = CleaningConfig(),
     val xpGained: Int = 0,
     val baselineItemCount: Int = 0,
+    /** 清洁模式下的整体清洁度（0~100），包含"正在清洁中的部分进度"。 */
+    val cleanPercent: Int = 0,
+    /** 结算评级（结束时计算）。 */
+    val grade: CleaningGrade? = null,
 ) {
     val isPlaying: Boolean get() = phase == GamePhase.Playing
     val isFinished: Boolean get() = phase == GamePhase.Finished
     val progressPercent: Int
-        get() = if (totalTargets > 0) (completedTargets * 100 / totalTargets) else 0
+        get() = if (mode == AppMode.Clean && cleanPercent > 0) {
+            cleanPercent
+        } else if (totalTargets > 0) {
+            completedTargets * 100 / totalTargets
+        } else {
+            0
+        }
 }
 
 /**
@@ -124,6 +136,8 @@ object GameStateManager {
                 totalTargets = totalTargets,
                 completedTargets = 0,
                 xpGained = 0,
+                cleanPercent = 0,
+                grade = null,
             )
         }
     }
@@ -161,6 +175,8 @@ object GameStateManager {
                 totalTargets = totalTargets,
                 completedTargets = 0,
                 xpGained = 0,
+                cleanPercent = 0,
+                grade = null,
             )
         }
     }
@@ -202,7 +218,26 @@ object GameStateManager {
      */
     fun finishGame() {
         _gameState.update { current ->
-            current.copy(phase = GamePhase.Finished)
+            val grade = if (current.mode == AppMode.Clean) {
+                CleaningEvaluator.grade(
+                    completed = current.completedTargets,
+                    total = current.totalTargets,
+                    elapsedSeconds = current.elapsedSeconds,
+                )
+            } else {
+                null
+            }
+            current.copy(phase = GamePhase.Finished, grade = grade)
+        }
+    }
+
+    /**
+     * 更新清洁模式下的整体清洁度（0~100，含正在清洁中的部分进度）。
+     */
+    fun setCleanPercent(percent: Int) {
+        _gameState.update { current ->
+            if (current.cleanPercent == percent) current
+            else current.copy(cleanPercent = percent.coerceIn(0, 100))
         }
     }
 

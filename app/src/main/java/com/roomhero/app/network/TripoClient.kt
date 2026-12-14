@@ -170,18 +170,63 @@ object TripoClient {
                     parentFile?.mkdirs()
                     writeBytes(bytes)
                 }
-                val direct = try {
+                val direct: MeshResource? = try {
                     MeshResource.load(tempFile.absolutePath, LoadType.FROM_STORAGE)
                 } catch (e: Exception) {
                     Log.d("TripoAsset", "MeshResource.load failed for $assetName: ${e.message}, trying Entity.load")
                     null
                 }
-                direct ?: Entity.load(tempFile).components[ModelComponent::class.java]?.mesh
+                if (direct != null) {
+                    // 同样转成全局资源：网格会被多个污渍实体共享，
+                    // 不能随任何单个实体的销毁而失效。
+                    direct.toGlobal()
+                    synchronized(globalMeshes) { globalMeshes += direct }
+                    direct
+                } else {
+                    loadMeshViaEntity(tempFile)
+                }
             }
         } catch (e: Exception) {
             Log.w("TripoAsset", "load $assetName failed: ${e.message}", e)
             null
         }
+    }
+
+    /**
+     * 通过 [Entity.load] 加载 GLB 并取出其中的网格。
+     *
+     * 注意：`Entity.load` 返回的实体持有网格资源的所有权，一旦该实体被 GC 回收，
+     * 网格也会随之失效（后续创建 ModelComponent 会抛 "closed MeshResource"）。
+     * 因此这里必须持有实体的强引用，并把它转换为全局资源，让网格的生命周期
+     * 与实体解绑、只在显式 close 时释放。
+     */
+    private fun loadMeshViaEntity(file: File): MeshResource? {
+        val entity = Entity.load(file)
+        synchronized(loadedAssetEntities) { loadedAssetEntities += entity }
+        val mesh = entity.components[ModelComponent::class.java]?.mesh ?: return null
+        // 转为全局资源：不再随实体生命周期释放，由 StainAssetManager 在缓存清理时释放
+        mesh.toGlobal()
+        synchronized(globalMeshes) { globalMeshes += mesh }
+        return mesh
+    }
+
+    /** 通过 [Entity.load] 加载出来的实体（必须持有，否则网格会被 GC 释放）。 */
+    private val loadedAssetEntities = mutableListOf<Entity>()
+
+    /** 已转为全局资源的网格，需要显式释放。 */
+    private val globalMeshes = mutableListOf<MeshResource>()
+
+    /**
+     * 释放由 [loadMeshViaEntity] 持有的全局网格。
+     *
+     * 这些网格在整个进程生命周期内共享复用，因此只在应用真正退出时释放。
+     */
+    fun releaseAssetMeshes() {
+        synchronized(globalMeshes) {
+            globalMeshes.forEach { runCatching { it.close() } }
+            globalMeshes.clear()
+        }
+        synchronized(loadedAssetEntities) { loadedAssetEntities.clear() }
     }
 
     private fun createTask(prompt: String, token: String): String {

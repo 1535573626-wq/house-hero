@@ -53,6 +53,20 @@ fun CleaningZone.defaultStain(): StainType = when (this) {
     CleaningZone.WALL -> StainType.LEAVES
 }
 
+/**
+ * 基准污渍数量：标准房间里每个区域期望的污渍数。
+ *
+ * 用户在配置界面设定的数量会被解释为"相对这个基准的密度倍率"，
+ * 这样任务数量就能随真实房间面积自适应，而不是写死一个绝对值。
+ */
+fun CleaningZone.nominalTargetCount(): Int = when (this) {
+    CleaningZone.FLOOR -> 30
+    CleaningZone.SOFA -> 8
+    CleaningZone.TABLE -> 12
+    CleaningZone.GLASS -> 6
+    CleaningZone.WALL -> 10
+}
+
 fun CleaningZone.defaultTool(): CleaningTool = when (this) {
     CleaningZone.FLOOR -> CleaningTool.VACUUM
     CleaningZone.SOFA -> CleaningTool.VACUUM
