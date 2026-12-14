@@ -61,6 +61,19 @@ object RoomSurfaceManager {
     private var meshSubscription: Cancellable? = null
 
     /**
+     * 锚点失效回调（REMOVED 或明显位移）。
+     *
+     * 借鉴官方 Sample-SpatialMesh 的 UUID 三态思路，做最简版：
+     * 只通知下游"这个 UUID 不能用了"，由下游销毁对应污渍，不重建、不加载网格。
+     */
+    var onAnchorInvalidated: ((UUID) -> Unit)? = null
+
+    private fun movedEnough(a: Vector3, b: Vector3, eps: Float = 0.05f): Boolean =
+        kotlin.math.abs(a.x - b.x) > eps ||
+            kotlin.math.abs(a.y - b.y) > eps ||
+            kotlin.math.abs(a.z - b.z) > eps
+
+    /**
      * 启动平面追踪与空间网格追踪，并订阅锚点更新。
      */
     fun start() {
@@ -123,12 +136,21 @@ object RoomSurfaceManager {
             val anchor = event.anchor
             when (event.event) {
                 AnchorUpdate.Event.ADDED,
-                AnchorUpdate.Event.UPDATED,
                 AnchorUpdate.Event.LOADED -> {
                     furnitureMeshes[anchor.anchorUUID] = anchor
                 }
+                AnchorUpdate.Event.UPDATED -> {
+                    val old = furnitureMeshes.put(anchor.anchorUUID, anchor)
+                    // 家具被挪动（位移超过阈值）时，旧位置的污渍会悬空，通知下游销毁
+                    if (old != null && movedEnough(old.transform.position, anchor.transform.position)) {
+                        Log.i(TAG, "mesh anchor moved: ${anchor.anchorUUID}")
+                        onAnchorInvalidated?.invoke(anchor.anchorUUID)
+                    }
+                }
                 AnchorUpdate.Event.REMOVED -> {
                     furnitureMeshes.remove(anchor.anchorUUID)
+                    Log.i(TAG, "mesh anchor removed: ${anchor.anchorUUID}")
+                    onAnchorInvalidated?.invoke(anchor.anchorUUID)
                 }
                 else -> {}
             }

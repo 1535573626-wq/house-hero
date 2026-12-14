@@ -106,6 +106,8 @@ private data class StainPiece(
     val baseScale: Float = 1f,
     val difficulty: Float = 1f,
     var progress: Float = 0f,
+    /** 该污渍依附的真实锚点 UUID；锚点失效时据此销毁，避免家具移动后悬空。 */
+    val anchorUUID: java.util.UUID? = null,
 )
 
 /**
@@ -129,6 +131,7 @@ private data class StainSurface(
     val isVertical: Boolean = false,
     val zone: CleaningZone = CleaningZone.FLOOR,
     val avoidRect: XZRect? = null,
+    val anchorUUID: java.util.UUID? = null,
 )
 
 /**
@@ -147,6 +150,8 @@ object DirtManager {
     private val stainPieces = mutableListOf<StainPiece>()
     private val stainGrid = mutableMapOf<Pair<Int, Int>, MutableList<StainPiece>>()
     private val surfaceParents = mutableListOf<Entity>()
+    /** 真实锚点 → 该锚点上污渍的父实体，锚点失效时整组销毁。 */
+    private val surfaceParentByAnchor = mutableMapOf<java.util.UUID, Entity>()
 
     /** 自由模式补污渍时复用最近一次的生成参数，避免重新扫描房间。 */
     private var lastSpawnSurfaces: List<StainSurface> = emptyList()
@@ -392,6 +397,9 @@ object DirtManager {
             }
         }
         surfaceParents.add(parent)
+        if (stainSurface.anchorUUID != null) {
+            surfaceParentByAnchor[stainSurface.anchorUUID!!] = parent
+        }
         root.addChild(parent)
 
         val parentPos = stainSurface.position
@@ -469,6 +477,7 @@ object DirtManager {
                 use3dDistance = stainSurface.isVertical,
                 baseScale = scale,
                 difficulty = difficultyFor(stainType),
+                anchorUUID = stainSurface.anchorUUID,
             )
             stainPieces.add(piece)
             stainGrid.getOrPut(gridKey) { mutableListOf() }.add(piece)
@@ -899,12 +908,38 @@ object DirtManager {
         stainGrid.clear()
         surfaceParents.forEach { it.destroy() }
         surfaceParents.clear()
+        surfaceParentByAnchor.clear()
         totalSpawned = 0
         cleanedTotal = 0
         _remainingCount.value = 0
         _guide.value = null
         guideMarker?.components[TransformComponent::class.java]?.scaleVector = Vector3(0f, 0f, 0f)
         resetCombo()
+    }
+
+    /**
+     * 锚点失效（家具被移除或挪动）：销毁该锚点对应的全部污渍，不做重建。
+     *
+     * 简洁版处理，符合竞赛优先级——必要且主要的功能先成立：
+     * 污渍依附的真实家具不存在/移位后，旧污渍会悬空，直接清掉比留在错误位置更合理。
+     * 计数（remaining/total/清单）都从 stainPieces 派生，删除后 UI 自动同步。
+     */
+    fun onAnchorInvalidated(uuid: java.util.UUID) {
+        val doomed = stainPieces.filter { it.anchorUUID == uuid }
+        val parent = surfaceParentByAnchor.remove(uuid)
+        if (doomed.isEmpty() && parent == null) return
+
+        doomed.forEach { piece ->
+            piece.entity.destroy()
+            stainPieces.remove(piece)
+            stainGrid[piece.gridKey]?.remove(piece)
+        }
+        if (parent != null) {
+            surfaceParents.remove(parent)
+            parent.destroy()
+        }
+        _remainingCount.value = stainPieces.size
+        Log.i("DirtManager", "anchor $uuid invalidated, removed ${doomed.size} stain(s)")
     }
 
     /**
@@ -935,6 +970,7 @@ object DirtManager {
                         bounds = Vector2(size.x, size.z),
                         zone = CleaningZone.FLOOR,
                         avoidRect = floorRect,
+                        anchorUUID = table.anchorUUID,
                     ),
                 )
             }
@@ -949,6 +985,7 @@ object DirtManager {
                         rotation = it.transform.rotation.toQuat(),
                         bounds = Vector2(it.boundingBoxSize.x, it.boundingBoxSize.z),
                         zone = CleaningZone.TABLE,
+                        anchorUUID = it.anchorUUID,
                     )
                 }
             } else {
@@ -971,6 +1008,7 @@ object DirtManager {
                         rotation = it.transform.rotation.toQuat(),
                         bounds = Vector2(it.boundingBoxSize.x, it.boundingBoxSize.z),
                         zone = CleaningZone.SOFA,
+                        anchorUUID = it.anchorUUID,
                     )
                 }
             } else {

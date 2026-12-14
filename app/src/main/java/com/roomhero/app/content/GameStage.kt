@@ -294,6 +294,8 @@ private fun CleanModeStage() {
                 emptyMap()
             }
             DirtManager.spawnWithConfig(surface, config, stainMeshes = stainMeshes)
+            // 锚点失效：家具被挪动/移除时销毁对应污渍，避免悬空（简洁版，不重建）
+            RoomSurfaceManager.onAnchorInvalidated = { uuid -> DirtManager.onAnchorInvalidated(uuid) }
             ProfileManager.startSession(
                 mode = AppMode.Clean,
                 tool = config.primaryTool,
@@ -422,6 +424,7 @@ private fun CleanModeStage() {
             VacuumTrailManager.reset()
             HandTrackingManager.stop()
             RewardManager.reset()
+            RoomSurfaceManager.onAnchorInvalidated = null
             RoomSurfaceManager.stop()
         }
     )

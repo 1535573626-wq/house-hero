@@ -1,12 +1,15 @@
 package com.roomhero.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -135,7 +138,10 @@ fun WindowContainerScope.GameHUDWindow() {
     PicoTheme {
         Box(
             modifier = Modifier
-                .windowConstraints(minWidth = 960.dp, minHeight = 560.dp)
+                .windowConstraints(
+                    minWidth = 960.dp, minHeight = 560.dp,
+                    maxWidth = 960.dp, maxHeight = 560.dp,
+                )
                 .fillMaxSize()
                 .background(Color.Transparent)
                 .padding(20.dp),
@@ -590,6 +596,8 @@ private fun PlayingPanel(
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState())
                 .drawBehind {
                     drawRoundRect(
                         color = AppTheme.surfaceDeep.copy(alpha = 0.45f),
@@ -744,7 +752,7 @@ private fun FinishedPanel(
         glowColor = themeColor.copy(alpha = 0.3f),
     ) {
         Column(
-            modifier = Modifier.padding(32.dp),
+            modifier = Modifier.padding(32.dp).verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

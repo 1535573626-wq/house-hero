@@ -1,5 +1,7 @@
 package com.roomhero.app.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,12 +40,19 @@ fun WindowContainerScope.SettingsWindow(
 ) {
     val settings by SettingsManager.settings.collectAsState()
     val showConfirmReset = remember { mutableStateOf(false) }
+    // 内容较多（开关+Token+兼容说明+确认框），必须给有限高度并允许滚动，
+    // 否则 windowConstraints 的 maxHeight=Infinity 会让 verticalScroll 的 maxValue=0，底部按钮看不到也滑不到。
+    val scrollState = rememberScrollState()
 
     PicoTheme {
         Column(
             modifier = Modifier
-                .windowConstraints(minWidth = 560.dp, minHeight = 640.dp)
-                .padding(32.dp),
+                .windowConstraints(
+                    minWidth = 560.dp, minHeight = 640.dp,
+                    maxWidth = 560.dp, maxHeight = 720.dp,
+                )
+                .padding(32.dp)
+                .verticalScroll(scrollState),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {

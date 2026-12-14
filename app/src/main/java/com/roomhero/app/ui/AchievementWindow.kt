@@ -1,5 +1,7 @@
 package com.roomhero.app.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,8 +35,12 @@ fun WindowContainerScope.AchievementWindow(
     PicoTheme {
         Column(
             modifier = Modifier
-                .windowConstraints(minWidth = 560.dp, minHeight = 640.dp)
-                .padding(32.dp),
+                .windowConstraints(
+                    minWidth = 560.dp, minHeight = 640.dp,
+                    maxWidth = 560.dp, maxHeight = 720.dp,
+                )
+                .padding(32.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

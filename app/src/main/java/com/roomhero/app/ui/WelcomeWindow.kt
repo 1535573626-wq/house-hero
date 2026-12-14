@@ -1,5 +1,7 @@
 package com.roomhero.app.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,7 +78,10 @@ fun WindowContainerScope.WelcomeWindow() {
     PicoTheme {
         GlassPanel(
             modifier = Modifier
-                .windowConstraints(minWidth = 960.dp, minHeight = 560.dp)
+                .windowConstraints(
+                    minWidth = 960.dp, minHeight = 560.dp,
+                    maxWidth = 960.dp, maxHeight = 560.dp,
+                )
                 .fillMaxSize()
                 .padding(24.dp),
         ) {
@@ -386,7 +391,7 @@ private fun CleanConfigPanel(
         modifier = Modifier.fillMaxSize().padding(8.dp),
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(28.dp),
+            modifier = Modifier.fillMaxSize().padding(28.dp).verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
@@ -446,9 +451,9 @@ private fun CleanConfigPanel(
                     }
                 }
 
-                // 污渍选择
+                // 污渍选择：选中区域多时会超高，允许独立滚动
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
