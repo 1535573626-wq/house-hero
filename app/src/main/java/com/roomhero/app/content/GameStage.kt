@@ -334,7 +334,9 @@ private fun CleanModeStage() {
                             )
                             if (cleaned > 0) {
                                 val combo = DirtManager.currentCombo()
-                                val scorePerStain = 10 + (combo - 1) * 3
+                                var scorePerStain = 10 + (combo - 1) * 3
+                                // 意外事件「手感火热」：连击奖励翻倍
+                                if (SurpriseEventManager.comboBoostActive()) scorePerStain *= 2
                                 GameStateManager.addScoreWithMultiplier(cleaned, scorePerStain)
                                 ProfileManager.addActivityCalories(cleaned, AppMode.Clean)
                                 if (DirtManager.remainingCount() == 0) {

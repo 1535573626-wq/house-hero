@@ -17,6 +17,10 @@ object SurpriseEventManager {
     private val _activeEvent = MutableStateFlow<ActiveEvent?>(null)
     val activeEvent: StateFlow<ActiveEvent?> = _activeEvent
 
+    /** 连击奖励翻倍事件是否正在生效（COMBO_RUSH 提示未过期）。 */
+    fun comboBoostActive(): Boolean =
+        _activeEvent.value?.event == com.roomhero.app.model.SurpriseEvent.COMBO_RUSH
+
     /** 新一局开始：重置调度器与当前提示。 */
     fun startSession() {
         engine = SurpriseEventEngine()
